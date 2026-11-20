@@ -68,7 +68,9 @@
     const d = new Date(mins * 60000);
     return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
   };
-  const sameTrip = (a, b) => a.id !== b.id && a.direction === b.direction && a.airport === b.airport;
+  // Sold-out shuttles still show on the list but never count as a match.
+  const sameTrip = (a, b) => a.id !== b.id && a.direction === b.direction && a.airport === b.airport &&
+    a.status !== 'soldout' && b.status !== 'soldout';
   // Does `other` fall inside a fixed window around `mine`? (Used by the admin ±30 min export.)
   const isMatch = (mine, other, win) => {
     if (!sameTrip(mine, other)) return false;
@@ -199,6 +201,15 @@
         rides.push(shuttle);
         demoWrite(rides);
         return { ride: strip(shuttle) };
+      }
+      case 'adminSetStatus': {
+        await admin();
+        const s = rides.find((x) => x.id === payload.id && x.type === 'shuttle');
+        if (!s) throw new Error('Shuttle not found.');
+        if (!['', 'low', 'soldout'].includes(payload.status)) throw new Error('Please choose a valid status.');
+        s.status = payload.status;
+        demoWrite(rides);
+        return { ride: strip(s) };
       }
       case 'adminDelete':
         await admin();

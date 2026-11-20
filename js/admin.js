@@ -108,8 +108,12 @@
     $('#rideRows').innerHTML = list.map((r) => {
       const past = minutesOf(r) < cutoff;
       const trip = r.direction === 'to' ? `Stanford → ${r.airport}` : `${r.airport} → Stanford`;
+      const statusPick = `<select class="status-pick" data-status="${esc(r.id)}" aria-label="Ticket status">
+          ${[['', 'Seats available'], ['low', 'Low tickets'], ['soldout', 'Sold out']]
+            .map(([v, label]) => `<option value="${v}"${(r.status || '') === v ? ' selected' : ''}>${label}</option>`).join('')}
+        </select>`;
       const who = r.type === 'shuttle'
-        ? '<span class="badge badge-shuttle">$5 Shuttle</span>'
+        ? `<span class="badge badge-shuttle">$5 Shuttle</span>${statusPick}`
         : `${esc(r.firstName)}<div class="count">${esc(r.airline)}</div>`;
       const contact = r.type === 'shuttle'
         ? (r.orderUrl ? `<a href="${esc(r.orderUrl)}" target="_blank" rel="noopener">Order form</a>` : '') +
@@ -201,6 +205,24 @@
       'Match Count', 'Soonest Match Offset', 'Soonest Match Name', 'Soonest Match Time', 'Soonest Match Contact', 'All Matches',
     ], rows);
     $('#exportResult').textContent = `Exported ${rows.length} trip${rows.length === 1 ? '' : 's'} with a match.`;
+  });
+
+  $('#rideRows').addEventListener('change', async (e) => {
+    const pick = e.target.closest('[data-status]');
+    if (!pick) return;
+    const r = rides.find((x) => x.id === pick.dataset.status);
+    const before = (r && r.status) || '';
+    pick.disabled = true;
+    try {
+      await admin('adminSetStatus', { id: pick.dataset.status, status: pick.value });
+      if (r) r.status = pick.value;
+      toast(pick.value === 'soldout' ? 'Marked sold out.' : pick.value === 'low' ? 'Marked low tickets.' : 'Marked seats available.');
+    } catch (ex) {
+      pick.value = before;
+      toast(ex.message, true);
+    } finally {
+      pick.disabled = false;
+    }
   });
 
   $('#rideRows').addEventListener('click', async (e) => {

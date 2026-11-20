@@ -276,13 +276,17 @@
     const route = r.direction === 'to' ? `${esc(where)} → ${esc(r.airport)}` : `${esc(r.airport)} → ${esc(where)}`;
     const badges = [
       r.type === 'shuttle' ? '<span class="badge badge-shuttle">SSS</span>' : '',
+      r.type === 'shuttle' && r.status === 'low' ? '<span class="badge badge-low">Few seats left</span>' : '',
+      r.type === 'shuttle' && r.status === 'soldout' ? '<span class="badge badge-soldout">Sold out</span>' : '',
       mine ? '<span class="badge badge-mine">Your ride</span>' : '',
       matchesMine ? '<span class="badge badge-match">Matches your trip</span>' : '',
     ].join('');
 
     let actions = '';
     if (r.type === 'shuttle') {
-      if (r.orderUrl && /^https:\/\//.test(r.orderUrl)) {
+      if (r.status === 'soldout') {
+        actions = '<button class="btn btn-ghost btn-sm" type="button" disabled>Sold out</button>';
+      } else if (r.orderUrl && /^https:\/\//.test(r.orderUrl)) {
         actions = `<a class="btn btn-primary btn-sm" href="${esc(r.orderUrl)}" target="_blank" rel="noopener">Reserve a seat →</a>`;
       }
     } else if (mine) {
@@ -300,7 +304,7 @@
       ? `${route}${r.notes ? ` · ${esc(r.notes)}` : ''}`
       : `${route} · ${esc(r.airline)}`;
 
-    return `<article class="ride${r.type === 'shuttle' ? ' shuttle' : ''}${mine ? ' mine' : ''}" data-id="${esc(r.id)}">
+    return `<article class="ride${r.type === 'shuttle' ? ' shuttle' : ''}${r.status === 'soldout' ? ' soldout' : ''}${mine ? ' mine' : ''}" data-id="${esc(r.id)}">
       <div class="ride-time">${esc(fmtTime(r.time))}<small>${r.direction === 'to' ? 'To' : 'From'} ${esc(r.airport)}</small></div>
       <div class="ride-main">
         <div class="ride-name">${esc(r.type === 'shuttle' ? '$5 Shuttle' : r.firstName)} ${badges}</div>

@@ -14,8 +14,10 @@ const SHEET_NAME = 'Rides';
 const HEADERS = [
   'id', 'createdAt', 'updatedAt', 'type', 'direction', 'date', 'time', 'airport', 'airline',
   'location', 'locationOther', 'firstName', 'email', 'phone', 'notes', 'orderUrl', 'editKey',
-  'matchBefore', 'matchAfter',
+  'matchBefore', 'matchAfter', 'status',
 ];
+// Shuttle ticket status: '' (seats available), 'low' (few seats left), 'soldout'.
+const SHUTTLE_STATUSES = ['', 'low', 'soldout'];
 const AIRPORTS = ['SFO', 'SJC', 'OAK'];
 const DIRECTIONS = ['to', 'from']; // to = leaving Stanford for the airport, from = returning to Stanford
 const LOCATIONS = [
@@ -81,6 +83,9 @@ function route_(req) {
     case 'adminDelete':
       requireAdmin_(req.password);
       return withLock_(() => ({ removed: deleteById_(req.id) }));
+    case 'adminSetStatus':
+      requireAdmin_(req.password);
+      return withLock_(() => setShuttleStatus_(req.id, req.status));
     default:
       throw new Error('Unknown action.');
   }
@@ -250,6 +255,15 @@ function addShuttle_(input) {
   return { ride: publicRide_(shuttle) };
 }
 
+function setShuttleStatus_(id, status) {
+  const shuttle = readRides_().find((r) => r.id === id);
+  if (!shuttle || shuttle.type !== 'shuttle') throw new Error('Shuttle not found.');
+  shuttle.status = oneOf_(status == null ? '' : status, SHUTTLE_STATUSES, 'status');
+  shuttle.updatedAt = new Date().toISOString();
+  writeRow_(shuttle._row, shuttle);
+  return { ride: publicRide_(shuttle) };
+}
+
 function validateRide_(input) {
   const r = input || {};
   const email = text_(r.email, 120, false).toLowerCase();
@@ -325,6 +339,7 @@ function publicRide_(r) {
     // Public so each browser can check that two riders' flexible times overlap. Shuttles have none.
     matchBefore: r.type === 'rider' ? Number(offset_(r.matchBefore, defaultWindow_(r).before)) : null,
     matchAfter: r.type === 'rider' ? Number(offset_(r.matchAfter, defaultWindow_(r).after)) : null,
+    status: r.type === 'shuttle' && SHUTTLE_STATUSES.indexOf(r.status) > 0 ? r.status : '',
   };
 }
 
