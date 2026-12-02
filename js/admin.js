@@ -160,7 +160,7 @@
 
   $('#exportEmails').addEventListener('click', () => {
     const byEmail = new Map();
-    upcomingRides()
+    rides // past and upcoming: everyone who has ever posted (and not deleted) a ride
       .filter((r) => r.type === 'rider' && r.email)
       .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''))
       .forEach((r) => {
