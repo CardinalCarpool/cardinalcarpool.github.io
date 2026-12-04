@@ -92,7 +92,7 @@
         $('sub').textContent = 'Opening Messages… If nothing happens, tap the button.';
         setTimeout(() => { location.href = smsUrl; }, 300);
       } else {
-        $('sub').textContent = `Text ${name || 'them'} from your phone:`;
+        $('sub').hidden = true;
         $('note').textContent = 'On a Mac with iMessage, "Open Messages" works here too.';
       }
     })();
