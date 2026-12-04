@@ -355,13 +355,13 @@ function publicRide_(r) {
   };
 }
 
-// ---------- Match emails (sent through Brevo) ----------
-// Script property BREVO_API_KEY is required to send; without it nothing is sent and posting works as before.
-// SENDER_EMAIL must be a sender verified in Brevo. Set the script property MATCH_EMAILS to "off" to pause.
+// ---------- Match emails (sent through Gmail) ----------
+// Sent with MailApp from the Google account that deployed this script (so Google authenticates them),
+// named SENDER_NAME, with replies going to SENDER_EMAIL. Set the script property MATCH_EMAILS to "off" to pause.
 const SITE_URL = 'https://cardinalcarpool.github.io/';
 const SENDER_NAME = 'Cardinal Carpool';
-const SENDER_EMAIL = 'sdesai05@stanford.edu';
-const BREVO_DAILY_CAP = 280; // Brevo's free plan allows 300/day; keep a little headroom
+const SENDER_EMAIL = 'sdesai05@stanford.edu'; // reply-to address, and where test emails go
+const QUOTA_RESERVE = 3; // keep a few of the account's daily emails (≈100 personal / 1,500 Workspace) in reserve
 const MAX_EMAILS_PER_POST = 12; // the new rider plus at most 11 people they matched
 
 function windowOf_(r) {
@@ -403,19 +403,19 @@ function matchesOf_(me, all) {
  */
 function previewCatchUpEmails() {
   const plan = catchUpPlan_();
-  Logger.log(plan.length + ' riders would get a catch-up email (daily cap ' + BREVO_DAILY_CAP + '). Nothing was sent.');
+  Logger.log(plan.length + ' riders would get a catch-up email (Gmail emails left today: ' +
+    MailApp.getRemainingDailyQuota() + '). Nothing was sent.');
   plan.slice(0, 20).forEach((p) => Logger.log('  ' + p.me.firstName + ' · ' + p.me.date + ' ' + p.me.time + ' ' +
     p.me.airport + ' · ' + p.matches.length + ' match' + (p.matches.length === 1 ? '' : 'es')));
 }
 
 function sendCatchUpEmails() {
   const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('BREVO_API_KEY')) throw new Error('Set BREVO_API_KEY in Script properties first.');
   const done = JSON.parse(props.getProperty('CATCHUP_DONE') || '{}');
   const plan = catchUpPlan_().filter((p) => !done[p.me.id]);
   let sent = 0;
   for (const p of plan) {
-    if (!sendEmail_(matchEmailCatchUp_(p.me, p.matches))) break; // daily cap or Brevo error: stop, re-run later
+    if (!sendEmail_(matchEmailCatchUp_(p.me, p.matches))) break; // daily quota or a send error: stop, re-run later
     done[p.me.id] = 1;
     sent++;
   }
@@ -454,7 +454,6 @@ function catchUpPlan_() {
 function notifyMatches_(ride) {
   try {
     const props = PropertiesService.getScriptProperties();
-    if (!props.getProperty('BREVO_API_KEY')) return;
     if (String(props.getProperty('MATCH_EMAILS') || '').toLowerCase() === 'off') return;
     const all = readRides_();
     const me = all.find((r) => r.id === ride.id);
@@ -570,7 +569,7 @@ function announceNewShuttles() {
     readRides_().filter((r) => r.type === 'shuttle' && r.notify === 'pending' && fresh.some((f) => f.id === r.id))
       .forEach((r) => { r.notify = 'sent'; writeRow_(r._row, r); });
   });
-  if (!props.getProperty('BREVO_API_KEY') || String(props.getProperty('MATCH_EMAILS') || '').toLowerCase() === 'off') {
+  if (String(props.getProperty('MATCH_EMAILS') || '').toLowerCase() === 'off') {
     return markDone(); // nothing to send with; don't announce these later by surprise
   }
   const unsub = unsubscribedSet_();
@@ -607,12 +606,8 @@ function matchEmailForExisting_(them, me, overlap) {
 }
 
 function sendEmail_(msg) {
-  const props = PropertiesService.getScriptProperties();
-  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  const countKey = 'brevoSent:' + today;
-  const sent = Number(props.getProperty(countKey) || 0);
-  if (sent >= BREVO_DAILY_CAP) {
-    console.warn('Daily email cap reached; skipped ' + msg.to.email);
+  if (MailApp.getRemainingDailyQuota() <= QUOTA_RESERVE) {
+    console.warn('Daily Gmail quota reached; skipped ' + msg.to.email);
     return false;
   }
 
@@ -632,34 +627,23 @@ function sendEmail_(msg) {
     msg.lines.map((l) => '- ' + l.text + l.contacts.map((c) => '\n  ' + c.label + ': ' + c.text).join('')).join('\n') +
     '\n\nReach out to split the cost. Safe travels!\n\nCardinal Carpool: ' + SITE_URL + '\nUnsubscribe: ' + unsubUrl;
 
-  const res = UrlFetchApp.fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { 'api-key': props.getProperty('BREVO_API_KEY'), accept: 'application/json' },
-    muteHttpExceptions: true,
-    payload: JSON.stringify({
-      sender: { email: SENDER_EMAIL, name: SENDER_NAME },
-      replyTo: { email: SENDER_EMAIL, name: SENDER_NAME },
-      to: [{ email: msg.to.email, name: msg.to.firstName }],
-      subject: msg.subject,
-      htmlContent: html,
-      textContent: text,
-      headers: { 'List-Unsubscribe': '<' + unsubUrl + '>' },
-    }),
-  });
-  if (res.getResponseCode() >= 300) {
-    console.error('Brevo error ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
+  try {
+    MailApp.sendEmail({
+      to: msg.to.email, subject: msg.subject, htmlBody: html, body: text, name: SENDER_NAME, replyTo: SENDER_EMAIL,
+    });
+    return true;
+  } catch (err) {
+    console.error('Email to ' + msg.to.email + ' failed: ' + err);
     return false;
   }
-  props.setProperty(countKey, String(sent + 1));
-  return true;
 }
 
-/** Run from the editor to check the Brevo setup: sends one test email to SENDER_EMAIL. */
+/** Run from the editor to check sending: emails a test to SENDER_EMAIL and logs the daily quota. */
 function sendTestEmail() {
-  sendEmail_({ to: { email: SENDER_EMAIL, firstName: 'Test' }, subject: 'Cardinal Carpool test email',
-    intro: 'If you can read this, match emails are set up.', lines: [{ text: 'Sent through Brevo from Apps Script.', contacts: [] }] });
-  Logger.log('Sent a test email to ' + SENDER_EMAIL + ' (check Executions for a "Brevo error" line if it does not arrive).');
+  const ok = sendEmail_({ to: { email: SENDER_EMAIL, firstName: 'Test' }, subject: 'Cardinal Carpool test email',
+    intro: 'If you can read this, match emails are set up.', lines: [{ text: 'Sent through Gmail from Apps Script.', contacts: [] }] });
+  Logger.log((ok ? 'Sent a test email to ' + SENDER_EMAIL : 'Test email failed; see the error above') +
+    '. Emails left today: ' + MailApp.getRemainingDailyQuota());
 }
 
 // ---------- Unsubscribe ----------
