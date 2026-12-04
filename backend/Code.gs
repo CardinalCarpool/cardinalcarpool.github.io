@@ -360,6 +360,7 @@ function publicRide_(r) {
 // named SENDER_NAME, with replies going to SENDER_EMAIL. Set the script property MATCH_EMAILS to "off" to pause.
 const SITE_URL = 'https://cardinalcarpool.github.io/';
 const HEADER_IMG = SITE_URL + 'img/email-header.png'; // drawn art for the email header, hosted with the site
+const TEXT_PAGE_VERSION = '3'; // text.html version in email Text links (forces phones past old cached copies)
 const SENDER_NAME = 'Cardinal Carpool';
 const SENDER_EMAIL = 'sdesai05@stanford.edu'; // reply-to address, and where test emails go
 const QUOTA_RESERVE = 3; // keep a few of the account's daily emails (~100 personal / 1,500 Workspace) in reserve
@@ -571,7 +572,8 @@ function contactsOf_(r, from, overlap) {
     // The number and message sit after "#" so they never reach a server.
     const digits = String(r.phone).replace(/[^0-9+]/g, '');
     out.push({ label: 'Text', text: r.phone, button: 'Text ' + r.firstName,
-      href: SITE_URL + 'text.html#n=' + encodeURIComponent(digits) + '&name=' + encodeURIComponent(r.firstName) +
+      // ?v= makes phones load the current page instead of an older cached copy; bump it when text.html changes.
+      href: SITE_URL + 'text.html?v=' + TEXT_PAGE_VERSION + '#n=' + encodeURIComponent(digits) + '&name=' + encodeURIComponent(r.firstName) +
         '&trip=' + encodeURIComponent(tripPhrase_(r) + ' at ' + rideTime_(r) + ' on ' + niceDate_(r)) +
         (msg ? '&msg=' + encodeURIComponent(msg) : '') });
   }
