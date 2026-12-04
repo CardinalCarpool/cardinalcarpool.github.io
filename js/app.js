@@ -407,7 +407,8 @@
     }).join('');
     $('#matchesSub').textContent = total
       ? `${total} ride${total === 1 ? '' : 's'} near the trips you posted. Reach out to split the cost!`
-      : 'Nobody near your trips yet. New rides show up here as people post.';
+      : '';
+    $('#matchesSub').hidden = !total;
     $('#matchesSub').title = 'Only riders whose flexible times overlap yours are shown.';
   }
 
