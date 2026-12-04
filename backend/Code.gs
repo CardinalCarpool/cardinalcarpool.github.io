@@ -83,9 +83,12 @@ function route_(req) {
     case 'adminList':
       requireAdmin_(req.password);
       return { rides: readRides_().map(publicRide_), unsubscribed: unsubscribedList_() };
-    case 'adminAddShuttle':
+    case 'adminAddShuttle': {
       requireAdmin_(req.password);
-      return withLock_(() => addShuttle_(req.shuttle));
+      const res = withLock_(() => addShuttle_(req.shuttle));
+      scheduleShuttleAnnouncement_(); // emails matching riders a few minutes later (batches several adds)
+      return res;
+    }
     case 'adminDelete':
       requireAdmin_(req.password);
       return withLock_(() => ({ removed: deleteById_(req.id) }));
@@ -257,6 +260,7 @@ function addShuttle_(input) {
   shuttle.updatedAt = shuttle.createdAt;
   shuttle.type = 'shuttle';
   shuttle.editKey = '';
+  shuttle.notify = 'pending'; // not yet announced to matching riders (older shuttles stay blank)
   appendRide_(shuttle);
   return { ride: publicRide_(shuttle) };
 }
@@ -440,7 +444,8 @@ function sendTestCatchUpEmail() {
 /**
  * Sends you (SENDER_EMAIL) the everyday match emails, built from a real current match, with [TEST] subjects:
  *   1. what someone gets right after posting a ride that has matches,
- *   2. what an earlier rider gets when that new ride matches theirs.
+ *   2. what an earlier rider gets when that new ride matches theirs,
+ *   3. what a rider gets when a new SSS shuttle fits their trip (if any shuttle fits someone).
  * Nobody else is emailed.
  */
 function sendTestMatchEmail() {
@@ -461,6 +466,14 @@ function sendTestMatchEmail() {
   if (sendTest(matchEmailForPoster_(pair.me, pair.matches), pair.me.firstName)) sent.push('"just posted" email');
   if (sendTest(matchEmailForExisting_(pair.other.ride, pair.me, pair.other.overlap), pair.other.ride.firstName)) {
     sent.push('"someone new matches you" email');
+  }
+  const shuttles = all.filter((r) => r.type === 'shuttle' && isUpcoming_(r));
+  for (const me of riders) {
+    const fits = shuttles.filter((s) => overlap_(me, s));
+    if (fits.length) {
+      if (sendTest(matchEmailShuttle_(me, fits), me.firstName)) sent.push('"new shuttle" email');
+      break;
+    }
   }
   Logger.log('Sent ' + sent.length + ' test email(s) to ' + SENDER_EMAIL + ': ' + sent.join(', ') + '.');
 }
@@ -556,6 +569,60 @@ function shuttleLine_(s) {
     text: 'SSS $5 airport shuttle at ' + rideTime_(s) + (s.status === 'low' ? ' (few seats left!)' : ''),
     contacts: contactsOf_(s),
   };
+}
+
+function matchEmailShuttle_(me, shuttles) {
+  const n = shuttles.length;
+  return {
+    to: me,
+    subject: (n === 1 ? 'A $5 SSS shuttle matches' : n + ' $5 SSS shuttles match') + ' your ' + me.airport + ' trip on ' + niceDate_(me),
+    intro: 'Hi ' + me.firstName + '! SSS just added ' + (n === 1 ? 'a $5 airport shuttle that fits' : n + ' $5 airport shuttles that fit') +
+      ' your trip (' + tripPhrase_(me) + ' at ' + rideTime_(me) + ' on ' + niceDate_(me) + '). Seats are limited, so grab a ticket:',
+    lines: shuttles.map(shuttleLine_),
+  };
+}
+
+// ---------- New-shuttle announcements ----------
+// Adding a shuttle schedules announceNewShuttles() ~3 minutes out, so adding several in a row sends each
+// rider one email listing all the new shuttles that fit their trip.
+const ANNOUNCE_DELAY_MS = 3 * 60 * 1000;
+
+function scheduleShuttleAnnouncement_() {
+  try {
+    ScriptApp.getProjectTriggers()
+      .filter((t) => t.getHandlerFunction() === 'announceNewShuttles')
+      .forEach((t) => ScriptApp.deleteTrigger(t));
+    ScriptApp.newTrigger('announceNewShuttles').timeBased().after(ANNOUNCE_DELAY_MS).create();
+  } catch (err) {
+    console.error('Could not schedule shuttle announcement: ' + err + ' (run announceNewShuttles() by hand)');
+  }
+}
+
+/** Emails each opted-in upcoming rider about new (not yet announced) shuttles that fit their trip. */
+function announceNewShuttles() {
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'announceNewShuttles')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  const props = PropertiesService.getScriptProperties();
+  const all = readRides_();
+  const fresh = all.filter((r) => r.type === 'shuttle' && r.notify === 'pending');
+  if (!fresh.length) return;
+  const markDone = () => withLock_(() => {
+    readRides_().filter((r) => r.type === 'shuttle' && r.notify === 'pending' && fresh.some((f) => f.id === r.id))
+      .forEach((r) => { r.notify = 'sent'; writeRow_(r._row, r); });
+  });
+  if (String(props.getProperty('MATCH_EMAILS') || '').toLowerCase() === 'off') {
+    return markDone(); // nothing to send with; don't announce these later by surprise
+  }
+  const unsub = unsubscribedSet_();
+  let sent = 0;
+  all.filter((r) => isUpcoming_(r) && wantsEmail_(r, unsub)).forEach((me) => {
+    const fits = fresh.filter((s) => isUpcoming_(s) && overlap_(me, s))
+      .sort((a, b) => Math.abs(minutes_(a) - minutes_(me)) - Math.abs(minutes_(b) - minutes_(me)));
+    if (fits.length && sendEmail_(matchEmailShuttle_(me, fits))) sent++;
+  });
+  markDone();
+  Logger.log('Announced ' + fresh.length + ' new shuttle(s) to ' + sent + ' rider(s).');
 }
 
 function matchEmailCatchUp_(me, matches) {
