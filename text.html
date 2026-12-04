@@ -41,6 +41,7 @@
       <h2 id="title">Text your match</h2>
       <p class="sub" id="sub">Opening Messages…</p>
       <div class="number" id="number"></div>
+      <p class="count" id="preview" style="text-align:left;background:var(--surface-2);border-radius:10px;padding:10px 12px;margin:0 0 12px" hidden></p>
       <a class="btn btn-primary btn-block" id="open" href="#">Open Messages</a>
       <button class="btn btn-ghost btn-block" type="button" id="copy">Copy number</button>
       <p class="count" id="note" style="margin-top:14px"></p>
@@ -64,11 +65,15 @@
         const d = digits.replace(/^\+?1(?=\d{10}$)/, '');
         return /^\d{10}$/.test(d) ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : digits;
       })();
-      const msg = `Hi${name ? ' ' + name : ''}! I saw your ride on Cardinal Carpool. Want to carpool?`;
+      // The email's prewritten hello (same as the website's), or a simple one for older links.
+      const msg = (params.get('msg') || '').slice(0, 600) ||
+        `Hi${name ? ' ' + name : ''}! I saw your ride on Cardinal Carpool. Want to carpool?`;
       // "?&body=" works in both iOS and Android Messages.
       const smsUrl = `sms:${digits}?&body=${encodeURIComponent(msg)}`;
       if (name) $('title').textContent = `Text ${name}`;
       $('number').textContent = pretty;
+      $('preview').textContent = msg;
+      $('preview').hidden = false;
       $('open').href = smsUrl;
       $('copy').addEventListener('click', async () => {
         try { await navigator.clipboard.writeText(pretty); $('copy').textContent = 'Copied!'; }

@@ -536,19 +536,43 @@ function rideTime_(r) {
 }
 
 /** How to reach a matched ride: email / phone for riders, the order form for shuttles. */
-function contactsOf_(r) {
+/**
+ * The prewritten hello, same as the website's Email/Text buttons: `from` (the email's reader) writing to `to`.
+ * Proposes the midpoint of the two times, rounded to 5 minutes and kept inside the time that works for both.
+ */
+function contactMessage_(from, to, overlap) {
+  const leaving = to.direction === 'to' ? 'leaving Stanford' : 'leaving ' + to.airport;
+  const mid = Math.round((minutes_(from) + minutes_(to)) / 2 / 5) * 5;
+  const meet = Math.min(overlap.end, Math.max(overlap.start, mid));
+  return 'Hi ' + to.firstName + '! Saw you\'re ' + leaving + ' at ' + rideTime_(to) + ' on ' + niceDate_(to) + '. ' +
+    'I\'m leaving at ' + rideTime_(from) + (from.date === to.date ? '' : ' on ' + niceDate_(from)) + '. ' +
+    'Are you interested in carpooling at ' + niceTime_(meet) + '? - ' + from.firstName + ' (via Cardinal Carpool)';
+}
+
+/**
+ * Buttons for reaching ride `r`. With `from` + `overlap` (the email's reader and the time that works for both),
+ * the email and text open with the prewritten hello.
+ */
+function contactsOf_(r, from, overlap) {
   // label/text: plain-text email part; button: what the HTML button says.
   if (r.type === 'shuttle') {
     return r.orderUrl ? [{ label: 'Buy a ticket', text: r.orderUrl, href: r.orderUrl, button: 'Buy a ticket' }] : [];
   }
+  const msg = from && overlap ? contactMessage_(from, r, overlap) : '';
+  const where = r.direction === 'to' ? r.airport : 'Stanford';
   const out = [];
-  if (r.email) out.push({ label: 'Email', text: r.email, href: 'mailto:' + r.email, button: 'Email ' + r.firstName });
+  if (r.email) {
+    out.push({ label: 'Email', text: r.email, button: 'Email ' + r.firstName,
+      href: 'mailto:' + r.email + (msg ? '?subject=' + encodeURIComponent('Carpool to ' + where + '?') +
+        '&body=' + encodeURIComponent(msg) : '') });
+  }
   if (r.phone) {
     // Mail apps block sms: links, so the button opens a small page on the site that opens Messages.
-    // The number sits after "#" so it never reaches a server.
+    // The number and message sit after "#" so they never reach a server.
     const digits = String(r.phone).replace(/[^0-9+]/g, '');
     out.push({ label: 'Text', text: r.phone, button: 'Text ' + r.firstName,
-      href: SITE_URL + 'text.html#n=' + encodeURIComponent(digits) + '&name=' + encodeURIComponent(r.firstName) });
+      href: SITE_URL + 'text.html#n=' + encodeURIComponent(digits) + '&name=' + encodeURIComponent(r.firstName) +
+        (msg ? '&msg=' + encodeURIComponent(msg) : '') });
   }
   return out;
 }
@@ -556,7 +580,7 @@ function contactsOf_(r) {
 function matchEmailForPoster_(me, matches) {
   const lines = matches.slice(0, 10).map((m) => (m.ride.type === 'shuttle' ? shuttleLine_(m.ride) : {
     text: m.ride.firstName + ' at ' + rideTime_(m.ride) + ' (works for both: ' + rangeText_(m.overlap) + ')',
-    contacts: contactsOf_(m.ride),
+    contacts: contactsOf_(m.ride, me, m.overlap),
   }));
   const n = matches.length;
   return {
@@ -646,7 +670,7 @@ function matchEmailForExisting_(them, me, overlap) {
       rideTime_(me) + ' on ' + niceDate_(me) + ', close to your ' + rideTime_(them) + ' trip.',
     lines: [
       { text: 'A time that works for both of you: ' + rangeText_(overlap), contacts: [] },
-      { text: 'Reach ' + me.firstName + ':', contacts: contactsOf_(me) },
+      { text: 'Reach ' + me.firstName + ':', contacts: contactsOf_(me, them, overlap) },
     ],
   };
 }
