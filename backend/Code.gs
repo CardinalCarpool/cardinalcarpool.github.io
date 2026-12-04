@@ -359,6 +359,7 @@ function publicRide_(r) {
 // Sent with MailApp from the Google account that deployed this script (so Google authenticates them),
 // named SENDER_NAME, with replies going to SENDER_EMAIL. Set the script property MATCH_EMAILS to "off" to pause.
 const SITE_URL = 'https://cardinalcarpool.github.io/';
+const HEADER_IMG = SITE_URL + 'img/email-header.png'; // drawn art for the email header, hosted with the site
 const SENDER_NAME = 'Cardinal Carpool';
 const SENDER_EMAIL = 'sdesai05@stanford.edu'; // reply-to address, and where test emails go
 const QUOTA_RESERVE = 3; // keep a few of the account's daily emails (≈100 personal / 1,500 Workspace) in reserve
@@ -623,18 +624,19 @@ function sendEmail_(msg) {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     .replace(/[^\x00-\x7f]/gu, (c) => '&#' + c.codePointAt(0) + ';');
   const p = (inner) => '<p style="margin:0 0 16px">' + inner + '</p>';
-  // Header: a table (the most reliable layout across Gmail, Outlook and Apple Mail) in Stanford cardinal.
+  // Header: the winter art as a full-width picture (never cropped, scales down on phones), then the name in
+  // Stanford cardinal on a cardinal underline. A plain <img> works in every mail app, Outlook included.
   const header =
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ' +
-    'style="border-collapse:collapse;margin:0 0 22px;max-width:600px">' +
-    '<tr><td bgcolor="#8c1515" style="background:#8c1515;border-radius:10px;padding:20px 24px">' +
-    '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:26px;font-weight:bold;color:#ffffff;line-height:1.2">' +
-    'Cardinal Carpool</div>' +
-    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#f4d9d9;padding-top:4px;letter-spacing:0.3px">' +
-    'Post your trip, find a friend, and split the cost.</div>' +
-    '</td></tr></table>';
+    '<div style="max-width:600px;margin:0 0 22px">' +
+    '<img src="' + HEADER_IMG + '" width="600" alt="Cardinal Carpool" ' +
+    'style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:12px">' +
+    '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:36px;font-weight:bold;color:#8c1515;' +
+    'line-height:1.15;padding-top:16px">Cardinal Carpool</div>' +
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:17px;color:#8c1515;padding:4px 0 14px;' +
+    'border-bottom:3px solid #8c1515">Post your trip, find a friend, and split the cost.</div>' +
+    '</div>';
   const html =
-    '<div style="font-size:17px;line-height:1.5;max-width:600px">' +
+    '<div style="font-size:19px;line-height:1.55;max-width:600px">' +
     header +
     p(esc(msg.intro)) +
     msg.lines.map((l) => p(esc(l.text) +
