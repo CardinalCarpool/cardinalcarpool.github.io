@@ -500,10 +500,15 @@ function rideTime_(r) {
 
 /** How to reach a matched ride: email / phone for riders, the order form for shuttles. */
 function contactsOf_(r) {
-  if (r.type === 'shuttle') return r.orderUrl ? [{ label: 'Buy a ticket', text: r.orderUrl, href: r.orderUrl }] : [];
+  // label/text: plain-text email part; button: what the HTML button says.
+  if (r.type === 'shuttle') {
+    return r.orderUrl ? [{ label: 'Buy a ticket', text: r.orderUrl, href: r.orderUrl, button: 'Buy a ticket' }] : [];
+  }
   const out = [];
-  if (r.email) out.push({ label: 'Email', text: r.email, href: 'mailto:' + r.email });
-  if (r.phone) out.push({ label: 'Phone', text: r.phone, href: 'sms:' + String(r.phone).replace(/[^0-9+]/g, '') });
+  if (r.email) out.push({ label: 'Email', text: r.email, href: 'mailto:' + r.email, button: 'Email ' + r.firstName });
+  if (r.phone) {
+    out.push({ label: 'Text', text: r.phone, href: 'sms:' + String(r.phone).replace(/[^0-9+]/g, ''), button: 'Text ' + r.firstName });
+  }
   return out;
 }
 
@@ -624,6 +629,10 @@ function sendEmail_(msg) {
     .replace(/[^\x00-\x7f]/gu, (c) => '&#' + c.codePointAt(0) + ';');
   const p = (inner) => '<p style="margin:0 0 22px;font-size:25pt;line-height:1.4">' + inner + '</p>';
   const boldTimes = (h) => h.replace(/\b\d{1,2}:\d{2} (?:AM|PM)\b/g, '<b>$&</b>');
+  // Cardinal pill buttons (a padded link: works in Gmail, Apple Mail and new Outlook; classic Outlook shows a link).
+  const button = (c) => '<a href="' + esc(c.href) + '" style="display:inline-block;background:#8c1515;color:#ffffff;' +
+    'font-size:20pt;font-weight:bold;line-height:1.2;text-decoration:none;padding:12px 24px;border-radius:999px;' +
+    'margin:12px 12px 0 0;mso-padding-alt:0">' + esc(c.button || c.label) + '</a>';
   // Layout: one centered column (a table, so it holds up in Gmail, Outlook and Apple Mail) with the winter art,
   // the name in Stanford cardinal, then the message in the reader's normal email font and colors.
   const html =
@@ -637,7 +646,7 @@ function sendEmail_(msg) {
     'line-height:1.1;padding:22px 0 26px;text-align:center">Cardinal Carpool</div>' +
     p(boldTimes(esc(msg.intro))) +
     msg.lines.map((l) => p(boldTimes(esc(l.text)) +
-      l.contacts.map((c) => '<br>' + esc(c.label) + ': <a href="' + esc(c.href) + '">' + esc(c.text) + '</a>').join(''))).join('') +
+      (l.contacts.length ? '<br>' + l.contacts.map(button).join('') : ''))).join('') +
     p('Reach out to split the cost. Safe travels!') +
     p('With Love,<br>SSS') +
     '<p style="margin:0;font-size:16pt;line-height:1.5;opacity:0.75">You got this because you posted a ride on ' +
