@@ -14,8 +14,9 @@ const SHEET_NAME = 'Rides';
 const HEADERS = [
   'id', 'createdAt', 'updatedAt', 'type', 'direction', 'date', 'time', 'airport', 'airline',
   'location', 'locationOther', 'firstName', 'email', 'phone', 'notes', 'orderUrl', 'editKey',
-  'matchBefore', 'matchAfter', 'status',
+  'matchBefore', 'matchAfter', 'status', 'notify',
 ];
+const UNSUB_SHEET = 'Unsubscribed'; // one email per row; skipped by match emails and admin exports
 // Shuttle ticket status: '' (seats available), 'low' (few seats left), 'soldout'.
 const SHUTTLE_STATUSES = ['', 'low', 'soldout'];
 const AIRPORTS = ['SFO', 'SJC', 'OAK'];
@@ -32,7 +33,9 @@ const TZ = 'America/Los_Angeles';
 // ---------- HTTP entry points ----------
 
 function doGet(e) {
-  return handle_((e && e.parameter) || {});
+  const p = (e && e.parameter) || {};
+  if (p.action === 'unsubscribe') return unsubscribePage_(p.email, p.token);
+  return handle_(p);
 }
 
 function doPost(e) {
@@ -64,8 +67,11 @@ function json_(obj) {
 
 function route_(req) {
   switch (req.action) {
-    case 'add':
-      return withLock_(() => addRide_(req.ride));
+    case 'add': {
+      const res = withLock_(() => addRide_(req.ride));
+      notifyMatches_(res.ride); // after the write and outside the lock; never fails the post
+      return res;
+    }
     case 'update':
       return withLock_(() => updateRide_(req.id, req.editKey, req.ride));
     case 'remove':
@@ -76,7 +82,7 @@ function route_(req) {
       return {};
     case 'adminList':
       requireAdmin_(req.password);
-      return { rides: readRides_().map(publicRide_) };
+      return { rides: readRides_().map(publicRide_), unsubscribed: unsubscribedList_() };
     case 'adminAddShuttle':
       requireAdmin_(req.password);
       return withLock_(() => addShuttle_(req.shuttle));
@@ -288,6 +294,7 @@ function validateRide_(input) {
     orderUrl: '',
     matchBefore: offset_(r.matchBefore, DEFAULT_WINDOW[direction].before),
     matchAfter: offset_(r.matchAfter, DEFAULT_WINDOW[direction].after),
+    notify: email && r.notify !== false && r.notify !== '0' ? '1' : '0',
   };
 }
 
@@ -340,7 +347,244 @@ function publicRide_(r) {
     matchBefore: r.type === 'rider' ? Number(offset_(r.matchBefore, defaultWindow_(r).before)) : null,
     matchAfter: r.type === 'rider' ? Number(offset_(r.matchAfter, defaultWindow_(r).after)) : null,
     status: r.type === 'shuttle' && SHUTTLE_STATUSES.indexOf(r.status) > 0 ? r.status : '',
+    notify: r.type === 'rider' ? r.notify === '1' : null, // rides posted before the checkbox existed: no
   };
+}
+
+// ---------- Match emails (sent through Brevo) ----------
+// Script property BREVO_API_KEY is required to send; without it nothing is sent and posting works as before.
+// SENDER_EMAIL must be a sender verified in Brevo. Set the script property MATCH_EMAILS to "off" to pause.
+const SITE_URL = 'https://cardinalcarpool.github.io/';
+const SENDER_NAME = 'Cardinal Carpool';
+const SENDER_EMAIL = 'sdesai05@stanford.edu';
+const BREVO_DAILY_CAP = 280; // Brevo's free plan allows 300/day; keep a little headroom
+const MAX_EMAILS_PER_POST = 12; // the new rider plus at most 11 people they matched
+
+function windowOf_(r) {
+  if (r.type === 'shuttle') return { before: 0, after: 0 };
+  const d = defaultWindow_(r);
+  return { before: Number(offset_(r.matchBefore, d.before)), after: Number(offset_(r.matchAfter, d.after)) };
+}
+
+/** Times (minutes) both rides could leave, or null. Mirrors overlapOf in js/api.js. */
+function overlap_(a, b) {
+  if (a.id === b.id || a.direction !== b.direction || a.airport !== b.airport) return null;
+  if (a.status === 'soldout' || b.status === 'soldout') return null;
+  const wa = windowOf_(a);
+  const wb = windowOf_(b);
+  const start = Math.max(minutes_(a) - wa.before, minutes_(b) - wb.before);
+  const end = Math.min(minutes_(a) + wa.after, minutes_(b) + wb.after);
+  return start <= end ? { start, end } : null;
+}
+
+function wantsEmail_(r, unsub) {
+  return r.type === 'rider' && r.notify === '1' && !!r.email && !unsub[r.email.toLowerCase()];
+}
+
+/** Called right after a ride is posted: emails the poster about their matches and each match about the poster. */
+function notifyMatches_(ride) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (!props.getProperty('BREVO_API_KEY')) return;
+    if (String(props.getProperty('MATCH_EMAILS') || '').toLowerCase() === 'off') return;
+    const all = readRides_();
+    const me = all.find((r) => r.id === ride.id);
+    if (!me) return;
+    const unsub = unsubscribedSet_();
+    const matches = all
+      .filter((o) => isUpcoming_(o) && (o.type === 'shuttle' || (o.email || '').toLowerCase() !== (me.email || '').toLowerCase()))
+      .map((o) => ({ ride: o, overlap: overlap_(me, o) }))
+      .filter((m) => m.overlap)
+      .sort((a, b) => Math.abs(minutes_(a.ride) - minutes_(me)) - Math.abs(minutes_(b.ride) - minutes_(me)));
+    if (!matches.length) return;
+
+    const outbox = [];
+    if (wantsEmail_(me, unsub)) outbox.push(matchEmailForPoster_(me, matches));
+    matches
+      .filter((m) => wantsEmail_(m.ride, unsub))
+      .forEach((m) => outbox.push(matchEmailForExisting_(m.ride, me, m.overlap)));
+    outbox.slice(0, MAX_EMAILS_PER_POST).forEach(sendEmail_);
+  } catch (err) {
+    console.error('notifyMatches_ failed: ' + err); // never block posting a ride
+  }
+}
+
+function tripPhrase_(r) {
+  return r.direction === 'to' ? 'leaving Stanford for ' + r.airport : 'returning from ' + r.airport + ' to Stanford';
+}
+
+function niceDate_(r) {
+  const [y, m, d] = r.date.split('-').map(Number);
+  return Utilities.formatDate(new Date(Date.UTC(y, m - 1, d, 12)), 'UTC', 'EEE M/d');
+}
+
+function niceTime_(mins) {
+  const t = ((mins % 1440) + 1440) % 1440;
+  const h = Math.floor(t / 60);
+  const m = t % 60;
+  return ((h + 11) % 12 + 1) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+}
+
+function rangeText_(o) {
+  return o.start === o.end ? niceTime_(o.start) : niceTime_(o.start) + '–' + niceTime_(o.end);
+}
+
+function rideTime_(r) {
+  return niceTime_(minutes_(r));
+}
+
+/** How to reach a matched ride: email / phone for riders, the order form for shuttles. */
+function contactsOf_(r) {
+  if (r.type === 'shuttle') return r.orderUrl ? [{ label: 'Reserve a seat', text: r.orderUrl, href: r.orderUrl }] : [];
+  const out = [];
+  if (r.email) out.push({ label: 'Email', text: r.email, href: 'mailto:' + r.email });
+  if (r.phone) out.push({ label: 'Phone', text: r.phone, href: 'sms:' + String(r.phone).replace(/[^0-9+]/g, '') });
+  return out;
+}
+
+function matchEmailForPoster_(me, matches) {
+  const lines = matches.slice(0, 10).map((m) => ({
+    text: (m.ride.type === 'shuttle' ? 'SSS $5 shuttle' : m.ride.firstName) + ' at ' + rideTime_(m.ride) +
+      ' (works for both: ' + rangeText_(m.overlap) + ')',
+    contacts: contactsOf_(m.ride),
+  }));
+  const n = matches.length;
+  return {
+    to: me,
+    subject: n + ' carpool match' + (n === 1 ? '' : 'es') + ' for your ' + me.airport + ' trip on ' + niceDate_(me),
+    intro: 'Good news, ' + me.firstName + '! You just posted that you\'re ' + tripPhrase_(me) + ' at ' + rideTime_(me) +
+      ' on ' + niceDate_(me) + '. ' + (n === 1 ? 'This ride lines up' : 'These rides line up') + ' with your times:',
+    lines,
+  };
+}
+
+function matchEmailForExisting_(them, me, overlap) {
+  return {
+    to: them,
+    subject: 'New carpool match for your ' + them.airport + ' trip on ' + niceDate_(them),
+    intro: 'Hi ' + them.firstName + '! ' + me.firstName + ' just posted that they\'re ' + tripPhrase_(me) + ' at ' +
+      rideTime_(me) + ' on ' + niceDate_(me) + ', close to your ' + rideTime_(them) + ' trip.',
+    lines: [
+      { text: 'A time that works for both of you: ' + rangeText_(overlap), contacts: [] },
+      { text: 'Reach ' + me.firstName + ':', contacts: contactsOf_(me) },
+    ],
+  };
+}
+
+function sendEmail_(msg) {
+  const props = PropertiesService.getScriptProperties();
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const countKey = 'brevoSent:' + today;
+  const sent = Number(props.getProperty(countKey) || 0);
+  if (sent >= BREVO_DAILY_CAP) return console.warn('Daily email cap reached; skipped ' + msg.to.email);
+
+  const unsubUrl = unsubscribeUrl_(msg.to.email);
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const html =
+    '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#2e2d29;max-width:520px">' +
+    '<p>' + esc(msg.intro) + '</p>' +
+    '<ul style="padding-left:20px">' + msg.lines.map((l) => '<li style="margin-bottom:8px">' + esc(l.text) +
+      l.contacts.map((c) => '<br>' + esc(c.label) + ': <a href="' + esc(c.href) + '" style="color:#8c1515">' + esc(c.text) + '</a>').join('') +
+      '</li>').join('') + '</ul>' +
+    '<p>Reach out to split the cost. Safe travels!</p>' +
+    '<p style="font-size:12px;color:#53565a">You got this because you posted a ride on <a href="' + SITE_URL +
+    '" style="color:#53565a">Cardinal Carpool</a> and asked to hear about matches. ' +
+    '<a href="' + esc(unsubUrl) + '" style="color:#53565a">Unsubscribe</a></p></div>';
+  const text = msg.intro + '\n\n' +
+    msg.lines.map((l) => '- ' + l.text + l.contacts.map((c) => '\n  ' + c.label + ': ' + c.text).join('')).join('\n') +
+    '\n\nReach out to split the cost. Safe travels!\n\nCardinal Carpool: ' + SITE_URL + '\nUnsubscribe: ' + unsubUrl;
+
+  const res = UrlFetchApp.fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'api-key': props.getProperty('BREVO_API_KEY'), accept: 'application/json' },
+    muteHttpExceptions: true,
+    payload: JSON.stringify({
+      sender: { email: SENDER_EMAIL, name: SENDER_NAME },
+      replyTo: { email: SENDER_EMAIL, name: SENDER_NAME },
+      to: [{ email: msg.to.email, name: msg.to.firstName }],
+      subject: msg.subject,
+      htmlContent: html,
+      textContent: text,
+      headers: { 'List-Unsubscribe': '<' + unsubUrl + '>' },
+    }),
+  });
+  if (res.getResponseCode() >= 300) {
+    console.error('Brevo error ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
+    return;
+  }
+  props.setProperty(countKey, String(sent + 1));
+}
+
+/** Run from the editor to check the Brevo setup: sends one test email to SENDER_EMAIL. */
+function sendTestEmail() {
+  sendEmail_({ to: { email: SENDER_EMAIL, firstName: 'Test' }, subject: 'Cardinal Carpool test email',
+    intro: 'If you can read this, match emails are set up.', lines: [{ text: 'Sent through Brevo from Apps Script.', contacts: [] }] });
+  Logger.log('Sent a test email to ' + SENDER_EMAIL + ' (check Executions for a "Brevo error" line if it does not arrive).');
+}
+
+// ---------- Unsubscribe ----------
+
+function unsubSecret_() {
+  const props = PropertiesService.getScriptProperties();
+  let s = props.getProperty('UNSUB_SECRET');
+  if (!s) {
+    s = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('UNSUB_SECRET', s);
+  }
+  return s;
+}
+
+function unsubToken_(email) {
+  const sig = Utilities.computeHmacSha256Signature(String(email).toLowerCase(), unsubSecret_());
+  return Utilities.base64EncodeWebSafe(sig).replace(/=+$/, '').slice(0, 32);
+}
+
+function unsubscribeUrl_(email) {
+  return ScriptApp.getService().getUrl() + '?action=unsubscribe&email=' + encodeURIComponent(email) +
+    '&token=' + unsubToken_(email);
+}
+
+function unsubSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(UNSUB_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(UNSUB_SHEET);
+    sh.getRange(1, 1, 1, 2).setValues([['email', 'unsubscribedAt']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function unsubscribedList_() {
+  const sh = unsubSheet_();
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues()
+    .map((row) => String(row[0]).trim().toLowerCase()).filter(Boolean);
+}
+
+function unsubscribedSet_() {
+  const set = {};
+  unsubscribedList_().forEach((e) => (set[e] = true));
+  return set;
+}
+
+function unsubscribePage_(email, token) {
+  const e = String(email || '').trim().toLowerCase();
+  let msg;
+  if (!e || token !== unsubToken_(e)) {
+    msg = 'This unsubscribe link is invalid or incomplete. Reply to any Cardinal Carpool email and we\'ll remove you.';
+  } else {
+    withLock_(() => {
+      if (!unsubscribedSet_()[e]) unsubSheet_().appendRow([e, new Date().toISOString()]);
+    });
+    msg = 'You\'re unsubscribed. ' + e + ' won\'t get Cardinal Carpool emails anymore. Your posted rides stay on the site.';
+  }
+  return HtmlService.createHtmlOutput(
+    '<div style="font-family:Arial,sans-serif;max-width:480px;margin:60px auto;padding:0 16px;color:#2e2d29">' +
+    '<h2 style="color:#8c1515">Cardinal Carpool</h2><p>' + msg.replace(/</g, '&lt;') + '</p>' +
+    '<p><a href="' + SITE_URL + '" style="color:#8c1515">Back to Cardinal Carpool</a></p></div>'
+  ).setTitle('Cardinal Carpool');
 }
 
 // ---------- Time helpers (all times are Pacific wall-clock) ----------

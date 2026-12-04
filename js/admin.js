@@ -8,6 +8,8 @@
 
   let password = '';
   let rides = [];
+  let unsubscribed = new Set(); // emails that clicked Unsubscribe; left out of both exports
+  const emailable = (r) => r.type === 'rider' && r.email && !unsubscribed.has(r.email.toLowerCase());
 
   if (DEMO) $('#demoNote').hidden = false;
   document.querySelectorAll('[data-date-field]').forEach(initDateField);
@@ -91,6 +93,7 @@
   async function refresh() {
     const res = await admin('adminList');
     rides = res.rides || [];
+    unsubscribed = new Set((res.unsubscribed || []).map((e) => e.toLowerCase()));
     render();
   }
 
@@ -161,7 +164,7 @@
   $('#exportEmails').addEventListener('click', () => {
     const byEmail = new Map();
     rides // past and upcoming: everyone who has ever posted (and not deleted) a ride
-      .filter((r) => r.type === 'rider' && r.email)
+      .filter(emailable)
       .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''))
       .forEach((r) => {
         const key = r.email.toLowerCase();
@@ -180,7 +183,7 @@
     const list = upcomingRides();
     const rows = [];
     list
-      .filter((r) => r.type === 'rider' && r.email)
+      .filter(emailable)
       .sort((a, b) => minutesOf(a) - minutesOf(b))
       .forEach((me) => {
         const matches = list

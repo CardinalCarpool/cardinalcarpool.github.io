@@ -81,6 +81,7 @@
       email: form.email.value.trim(),
       phone: form.phone.value.trim(),
     };
+    shared.notify = !!shared.email && form.notify.checked;
     if (!shared.location) return [null, 'Please choose a location.', form.location];
     if (shared.location === 'Other' && !shared.locationOther) return [null, 'Please say where for "Other".', form.locationOther];
     if (!shared.firstName) return [null, 'Please enter your first name.', form.firstName];
@@ -106,8 +107,16 @@
     form.firstName.value = r.firstName;
     form.email.value = r.email || '';
     form.phone.value = r.phone || '';
+    form.notify.checked = r.notify !== false;
+    syncNotify();
     syncDirections();
   }
+
+  // The match-email checkbox only applies when there's an email address.
+  function syncNotify() {
+    form.notify.disabled = !form.email.value.trim();
+  }
+  form.email.addEventListener('input', syncNotify);
 
   function startEdit(id) {
     const mine = myRides.get(id);
@@ -133,6 +142,7 @@
     form.firstName.value = keep.firstName;
     form.email.value = keep.email;
     form.phone.value = keep.phone;
+    syncNotify();
     $('#otherField').hidden = true;
     $('#postCard').classList.remove('editing');
     $('#postTitle').textContent = 'Post your ride';
@@ -498,6 +508,7 @@
     form.phone.value = last.ride.phone || '';
   }
 
+  syncNotify();
   syncDirections();
   syncRange();
   load();
