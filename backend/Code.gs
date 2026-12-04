@@ -648,14 +648,14 @@ function sendEmail_(msg) {
     msg.lines.map((l) => p(boldTimes(esc(l.text)) +
       (l.contacts.length ? '<br>' + l.contacts.map(button).join('') : ''))).join('') +
     p('Reach out to split the cost. Safe travels!') +
-    p('With Love,<br>SSS') +
+    p('Warmly,<br>SSS') +
     '<p style="margin:0;font-size:16pt;line-height:1.5;opacity:0.75">You got this because you posted a ride on ' +
     '<a href="' + SITE_URL + '">Cardinal Carpool</a> and asked to hear about matches. ' +
     '<a href="' + esc(unsubUrl) + '">Unsubscribe</a></p>' +
     '</td></tr></table></td></tr></table>';
   const text = ascii_(msg.intro + '\n\n' +
     msg.lines.map((l) => l.text + l.contacts.map((c) => '\n' + c.label + ': ' + c.text).join('')).join('\n\n') +
-    '\n\nReach out to split the cost. Safe travels!\n\nWith Love,\nSSS\n\n' +
+    '\n\nReach out to split the cost. Safe travels!\n\nWarmly,\nSSS\n\n' +
     'You got this because you posted a ride on Cardinal Carpool (' + SITE_URL + ') and asked to hear about matches.\n' +
     'Unsubscribe: ' + unsubUrl);
 
