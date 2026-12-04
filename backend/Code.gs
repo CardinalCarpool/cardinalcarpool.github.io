@@ -544,7 +544,11 @@ function contactsOf_(r) {
   const out = [];
   if (r.email) out.push({ label: 'Email', text: r.email, href: 'mailto:' + r.email, button: 'Email ' + r.firstName });
   if (r.phone) {
-    out.push({ label: 'Text', text: r.phone, href: 'sms:' + String(r.phone).replace(/[^0-9+]/g, ''), button: 'Text ' + r.firstName });
+    // Mail apps block sms: links, so the button opens a small page on the site that opens Messages.
+    // The number sits after "#" so it never reaches a server.
+    const digits = String(r.phone).replace(/[^0-9+]/g, '');
+    out.push({ label: 'Text', text: r.phone, button: 'Text ' + r.firstName,
+      href: SITE_URL + 'text.html#n=' + encodeURIComponent(digits) + '&name=' + encodeURIComponent(r.firstName) });
   }
   return out;
 }
