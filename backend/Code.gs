@@ -605,6 +605,12 @@ function matchEmailForExisting_(them, me, overlap) {
   };
 }
 
+/** Plain-ASCII copy for the text part of an email: dashes/dots spelled plainly, accents dropped. */
+function ascii_(s) {
+  return String(s).replace(/[–—]/g, '-').replace(/·/g, '|').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x00-\x7f]/g, '');
+}
+
 function sendEmail_(msg) {
   if (MailApp.getRemainingDailyQuota() <= QUOTA_RESERVE) {
     console.warn('Daily Gmail quota reached; skipped ' + msg.to.email);
@@ -612,20 +618,37 @@ function sendEmail_(msg) {
   }
 
   const unsubUrl = unsubscribeUrl_(msg.to.email);
-  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // Plain HTML that inherits the reader's normal email font and colors (works in light and dark mode).
+  // Non-ASCII characters (–, ·, é…) become numeric entities so no mail client can garble them.
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    .replace(/[^\x00-\x7f]/gu, (c) => '&#' + c.codePointAt(0) + ';');
+  const p = (inner) => '<p style="margin:0 0 16px">' + inner + '</p>';
+  // Header: a table (the most reliable layout across Gmail, Outlook and Apple Mail) in Stanford cardinal.
+  const header =
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ' +
+    'style="border-collapse:collapse;margin:0 0 22px;max-width:600px">' +
+    '<tr><td bgcolor="#8c1515" style="background:#8c1515;border-radius:10px;padding:20px 24px">' +
+    '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:26px;font-weight:bold;color:#ffffff;line-height:1.2">' +
+    'Cardinal Carpool</div>' +
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#f4d9d9;padding-top:4px;letter-spacing:0.3px">' +
+    'Post your trip, find a friend, and split the cost.</div>' +
+    '</td></tr></table>';
   const html =
-    '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#2e2d29;max-width:520px">' +
-    '<p>' + esc(msg.intro) + '</p>' +
-    '<ul style="padding-left:20px">' + msg.lines.map((l) => '<li style="margin-bottom:8px">' + esc(l.text) +
-      l.contacts.map((c) => '<br>' + esc(c.label) + ': <a href="' + esc(c.href) + '" style="color:#8c1515">' + esc(c.text) + '</a>').join('') +
-      '</li>').join('') + '</ul>' +
-    '<p>Reach out to split the cost. Safe travels!</p>' +
-    '<p style="font-size:12px;color:#53565a">You got this because you posted a ride on <a href="' + SITE_URL +
-    '" style="color:#53565a">Cardinal Carpool</a> and asked to hear about matches. ' +
-    '<a href="' + esc(unsubUrl) + '" style="color:#53565a">Unsubscribe</a></p></div>';
-  const text = msg.intro + '\n\n' +
-    msg.lines.map((l) => '- ' + l.text + l.contacts.map((c) => '\n  ' + c.label + ': ' + c.text).join('')).join('\n') +
-    '\n\nReach out to split the cost. Safe travels!\n\nCardinal Carpool: ' + SITE_URL + '\nUnsubscribe: ' + unsubUrl;
+    '<div style="font-size:17px;line-height:1.5;max-width:600px">' +
+    header +
+    p(esc(msg.intro)) +
+    msg.lines.map((l) => p(esc(l.text) +
+      l.contacts.map((c) => '<br>' + esc(c.label) + ': <a href="' + esc(c.href) + '">' + esc(c.text) + '</a>').join(''))).join('') +
+    p('Reach out to split the cost. Safe travels!') +
+    p('With Love,<br>SSS') +
+    p('You got this because you posted a ride on <a href="' + SITE_URL + '">Cardinal Carpool</a> and asked to hear about ' +
+      'matches. <a href="' + esc(unsubUrl) + '">Unsubscribe</a>') +
+    '</div>';
+  const text = ascii_(msg.intro + '\n\n' +
+    msg.lines.map((l) => l.text + l.contacts.map((c) => '\n' + c.label + ': ' + c.text).join('')).join('\n\n') +
+    '\n\nReach out to split the cost. Safe travels!\n\nWith Love,\nSSS\n\n' +
+    'You got this because you posted a ride on Cardinal Carpool (' + SITE_URL + ') and asked to hear about matches.\n' +
+    'Unsubscribe: ' + unsubUrl);
 
   try {
     MailApp.sendEmail({
