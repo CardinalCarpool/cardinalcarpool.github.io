@@ -441,6 +441,43 @@ function sendTestCatchUpEmail() {
     : 'Test email was not sent; see the error above.');
 }
 
+/**
+ * Sends you (SENDER_EMAIL) the everyday match emails, built from a real current match, with [TEST] subjects:
+ *   1. what someone gets right after posting a ride that has matches,
+ *   2. what an earlier rider gets when that new ride matches theirs,
+ *   3. what a rider gets when a new SSS shuttle fits their trip (if any shuttle fits someone).
+ * Nobody else is emailed.
+ */
+function sendTestMatchEmail() {
+  const all = readRides_();
+  const riders = all.filter((r) => r.type === 'rider' && isUpcoming_(r));
+  const sendTest = (msg, firstName) => {
+    msg.subject = '[TEST] ' + msg.subject;
+    msg.to = { email: SENDER_EMAIL, firstName };
+    return sendEmail_(msg);
+  };
+  let pair = null;
+  for (const me of riders) {
+    const m = matchesOf_(me, all).find((x) => x.ride.type === 'rider');
+    if (m) { pair = { me, matches: matchesOf_(me, all), other: m }; break; }
+  }
+  if (!pair) return Logger.log('No two upcoming riders currently match, so there is no match email to preview.');
+  const sent = [];
+  if (sendTest(matchEmailForPoster_(pair.me, pair.matches), pair.me.firstName)) sent.push('"just posted" email');
+  if (sendTest(matchEmailForExisting_(pair.other.ride, pair.me, pair.other.overlap), pair.other.ride.firstName)) {
+    sent.push('"someone new matches you" email');
+  }
+  const shuttles = all.filter((r) => r.type === 'shuttle' && isUpcoming_(r));
+  for (const me of riders) {
+    const fits = shuttles.filter((s) => overlap_(me, s));
+    if (fits.length) {
+      if (sendTest(matchEmailShuttle_(me, fits), me.firstName)) sent.push('"new shuttle" email');
+      break;
+    }
+  }
+  Logger.log('Sent ' + sent.length + ' test email(s) to ' + SENDER_EMAIL + ': ' + sent.join(', ') + '.');
+}
+
 function catchUpPlan_() {
   const all = readRides_();
   const unsub = unsubscribedSet_();
