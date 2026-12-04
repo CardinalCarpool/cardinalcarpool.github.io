@@ -624,40 +624,26 @@ function sendEmail_(msg) {
     .replace(/[^\x00-\x7f]/gu, (c) => '&#' + c.codePointAt(0) + ';');
   const p = (inner) => '<p style="margin:0 0 22px;font-size:25pt;line-height:1.4">' + inner + '</p>';
   const boldTimes = (h) => h.replace(/\b\d{1,2}:\d{2} (?:AM|PM)\b/g, '<b>$&</b>');
-  // Small uppercase "typewriter" text for the strip above the frame and the footer below it.
-  const META = 'font-family:Menlo,Consolas,\'Courier New\',monospace;font-size:13pt;letter-spacing:1px;' +
-    'text-transform:uppercase;color:#8a8a8a;line-height:1.6';
-  const metaLink = (href, label) => '<a href="' + esc(href) + '" style="color:#8a8a8a;text-decoration:underline">' + label + '</a>';
-  const year = Utilities.formatDate(new Date(), TZ, 'yyyy');
-  // Layout: a centered column (tables, so it holds up in Gmail, Outlook and Apple Mail): date strip, a thin
-  // cardinal frame around the art + message, then a two-column footer and a short note.
+  // Layout: one centered column (a table, so it holds up in Gmail, Outlook and Apple Mail) with the winter art,
+  // the name in Stanford cardinal, then the message in the reader's normal email font and colors.
   const html =
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
-    '<td align="center" style="padding:28px 12px">' +
+    '<td align="center" style="padding:24px 12px">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:760px">' +
-    '<tr><td align="left" style="' + META + ';padding:0 2px 10px">' + Utilities.formatDate(new Date(), TZ, 'M.d.yyyy') + '</td>' +
-    '<td align="right" style="' + META + ';padding:0 2px 10px">Cardinal Carpool</td></tr>' +
-    '<tr><td colspan="2" style="border:1px solid #8c1515;padding:28px 28px 8px">' +
-    '<img src="' + HEADER_IMG + '" width="700" alt="Cardinal Carpool" ' +
-    'style="display:block;width:100%;height:auto;border:0;border-radius:10px">' +
+    '<tr><td align="left" style="text-align:left">' +
+    '<img src="' + HEADER_IMG + '" width="760" alt="Cardinal Carpool" ' +
+    'style="display:block;width:100%;height:auto;border:0;border-radius:12px">' +
     '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:34pt;font-weight:bold;color:#8c1515;' +
-    'line-height:1.1;padding:22px 0 4px;text-align:center">Cardinal Carpool</div>' +
-    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:17pt;color:#8c1515;text-align:center;' +
-    'padding:0 0 26px">Post your trip, find a friend, and split the cost.</div>' +
+    'line-height:1.1;padding:22px 0 26px;text-align:center">Cardinal Carpool</div>' +
     p(boldTimes(esc(msg.intro))) +
     msg.lines.map((l) => p(boldTimes(esc(l.text)) +
       l.contacts.map((c) => '<br>' + esc(c.label) + ': <a href="' + esc(c.href) + '">' + esc(c.text) + '</a>').join(''))).join('') +
     p('Reach out to split the cost. Safe travels!') +
     p('With Love,<br>SSS') +
-    '</td></tr>' +
-    '<tr><td align="left" valign="top" style="' + META + ';padding:14px 2px 0">Cardinal Carpool ' + year +
-    '<br>Made with &lt;3 by SSS</td>' +
-    '<td align="right" valign="top" style="' + META + ';padding:14px 2px 0">' + metaLink(SITE_URL, 'Visit the site') +
-    '<br>' + metaLink(unsubUrl, 'Unsubscribe') + '</td></tr>' +
-    '<tr><td colspan="2" style="' + META + ';text-transform:none;letter-spacing:0;padding:20px 2px 0">' +
-    'You got this because you posted a ride on Cardinal Carpool and asked to hear about matches. ' +
-    'Cardinal Carpool is a student project run by SSS.</td></tr>' +
-    '</table></td></tr></table>';
+    '<p style="margin:0;font-size:16pt;line-height:1.5;opacity:0.75">You got this because you posted a ride on ' +
+    '<a href="' + SITE_URL + '">Cardinal Carpool</a> and asked to hear about matches. ' +
+    '<a href="' + esc(unsubUrl) + '">Unsubscribe</a></p>' +
+    '</td></tr></table></td></tr></table>';
   const text = ascii_(msg.intro + '\n\n' +
     msg.lines.map((l) => l.text + l.contacts.map((c) => '\n' + c.label + ': ' + c.text).join('')).join('\n\n') +
     '\n\nReach out to split the cost. Safe travels!\n\nWith Love,\nSSS\n\n' +
