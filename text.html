@@ -39,6 +39,7 @@
   <main>
     <section class="card text-card">
       <h2 id="title">Text your match</h2>
+      <p id="trip" style="font-weight:700;margin:0 0 6px" hidden></p>
       <p class="sub" id="sub">Opening Messages…</p>
       <div class="number" id="number"></div>
       <p class="count" id="preview" style="text-align:left;background:var(--surface-2);border-radius:10px;padding:10px 12px;margin:0 0 12px" hidden></p>
@@ -65,12 +66,18 @@
         const d = digits.replace(/^\+?1(?=\d{10}$)/, '');
         return /^\d{10}$/.test(d) ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : digits;
       })();
-      // The email's prewritten hello (same as the website's), or a simple one for older links.
+      // e.g. "leaving Stanford for SFO at 8:00 AM on Fri 12/11"
+      const trip = (params.get('trip') || '').replace(/[<>]/g, '').slice(0, 120);
+      // The email's prewritten hello (same as the website's), or a simpler one that still says when.
       const msg = (params.get('msg') || '').slice(0, 600) ||
-        `Hi${name ? ' ' + name : ''}! I saw your ride on Cardinal Carpool. Want to carpool?`;
+        `Hi${name ? ' ' + name : ''}! Saw on Cardinal Carpool that you're ${trip || 'heading to the airport'}. Want to carpool?`;
       // "?&body=" works in both iOS and Android Messages.
       const smsUrl = `sms:${digits}?&body=${encodeURIComponent(msg)}`;
       if (name) $('title').textContent = `Text ${name}`;
+      if (trip) {
+        $('trip').textContent = `${name || 'They'} ${name ? 'is' : 'are'} ${trip}`;
+        $('trip').hidden = false;
+      }
       $('number').textContent = pretty;
       $('preview').textContent = msg;
       $('preview').hidden = false;

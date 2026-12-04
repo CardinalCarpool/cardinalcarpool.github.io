@@ -572,6 +572,7 @@ function contactsOf_(r, from, overlap) {
     const digits = String(r.phone).replace(/[^0-9+]/g, '');
     out.push({ label: 'Text', text: r.phone, button: 'Text ' + r.firstName,
       href: SITE_URL + 'text.html#n=' + encodeURIComponent(digits) + '&name=' + encodeURIComponent(r.firstName) +
+        '&trip=' + encodeURIComponent(tripPhrase_(r) + ' at ' + rideTime_(r) + ' on ' + niceDate_(r)) +
         (msg ? '&msg=' + encodeURIComponent(msg) : '') });
   }
   return out;
