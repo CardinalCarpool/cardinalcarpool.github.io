@@ -347,7 +347,7 @@ function publicRide_(r) {
     matchBefore: r.type === 'rider' ? Number(offset_(r.matchBefore, defaultWindow_(r).before)) : null,
     matchAfter: r.type === 'rider' ? Number(offset_(r.matchAfter, defaultWindow_(r).after)) : null,
     status: r.type === 'shuttle' && SHUTTLE_STATUSES.indexOf(r.status) > 0 ? r.status : '',
-    notify: r.type === 'rider' ? r.notify === '1' : null, // rides posted before the checkbox existed: no
+    notify: r.type === 'rider' ? r.notify !== '0' : null, // rides posted before the checkbox existed: yes
   };
 }
 
@@ -378,7 +378,56 @@ function overlap_(a, b) {
 }
 
 function wantsEmail_(r, unsub) {
-  return r.type === 'rider' && r.notify === '1' && !!r.email && !unsub[r.email.toLowerCase()];
+  // Blank = posted before the checkbox existed; those riders count as opted in.
+  return r.type === 'rider' && r.notify !== '0' && !!r.email && !unsub[r.email.toLowerCase()];
+}
+
+/** Upcoming rides (other people, or shuttles) whose times overlap `me`, closest first. */
+function matchesOf_(me, all) {
+  const myEmail = (me.email || '').toLowerCase();
+  return all
+    .filter((o) => isUpcoming_(o) && (o.type === 'shuttle' || (o.email || '').toLowerCase() !== myEmail))
+    .map((o) => ({ ride: o, overlap: overlap_(me, o) }))
+    .filter((m) => m.overlap)
+    .sort((a, b) => Math.abs(minutes_(a.ride) - minutes_(me)) - Math.abs(minutes_(b.ride) - minutes_(me)));
+}
+
+/**
+ * One-time catch-up: every upcoming rider who wants emails and already has a match gets one email
+ * listing their matches. Run previewCatchUpEmails() first to see the count, then sendCatchUpEmails().
+ * Safe to re-run after hitting the daily cap: riders already emailed are skipped.
+ */
+function previewCatchUpEmails() {
+  const plan = catchUpPlan_();
+  Logger.log(plan.length + ' riders would get a catch-up email (daily cap ' + BREVO_DAILY_CAP + '). Nothing was sent.');
+  plan.slice(0, 20).forEach((p) => Logger.log('  ' + p.me.firstName + ' · ' + p.me.date + ' ' + p.me.time + ' ' +
+    p.me.airport + ' · ' + p.matches.length + ' match' + (p.matches.length === 1 ? '' : 'es')));
+}
+
+function sendCatchUpEmails() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('BREVO_API_KEY')) throw new Error('Set BREVO_API_KEY in Script properties first.');
+  const done = JSON.parse(props.getProperty('CATCHUP_DONE') || '{}');
+  const plan = catchUpPlan_().filter((p) => !done[p.me.id]);
+  let sent = 0;
+  for (const p of plan) {
+    if (!sendEmail_(matchEmailCatchUp_(p.me, p.matches))) break; // daily cap or Brevo error: stop, re-run later
+    done[p.me.id] = 1;
+    sent++;
+  }
+  props.setProperty('CATCHUP_DONE', JSON.stringify(done));
+  Logger.log('Sent ' + sent + ' catch-up emails. ' + (plan.length - sent) + ' left' +
+    (plan.length - sent ? ' (daily cap or an error; run again tomorrow to finish).' : '.'));
+}
+
+function catchUpPlan_() {
+  const all = readRides_();
+  const unsub = unsubscribedSet_();
+  return all
+    .filter((r) => isUpcoming_(r) && wantsEmail_(r, unsub))
+    .map((me) => ({ me, matches: matchesOf_(me, all) }))
+    .filter((p) => p.matches.length)
+    .sort((a, b) => minutes_(a.me) - minutes_(b.me)); // soonest trips first
 }
 
 /** Called right after a ride is posted: emails the poster about their matches and each match about the poster. */
@@ -391,11 +440,7 @@ function notifyMatches_(ride) {
     const me = all.find((r) => r.id === ride.id);
     if (!me) return;
     const unsub = unsubscribedSet_();
-    const matches = all
-      .filter((o) => isUpcoming_(o) && (o.type === 'shuttle' || (o.email || '').toLowerCase() !== (me.email || '').toLowerCase()))
-      .map((o) => ({ ride: o, overlap: overlap_(me, o) }))
-      .filter((m) => m.overlap)
-      .sort((a, b) => Math.abs(minutes_(a.ride) - minutes_(me)) - Math.abs(minutes_(b.ride) - minutes_(me)));
+    const matches = matchesOf_(me, all);
     if (!matches.length) return;
 
     const outbox = [];
@@ -458,6 +503,15 @@ function matchEmailForPoster_(me, matches) {
   };
 }
 
+function matchEmailCatchUp_(me, matches) {
+  const email = matchEmailForPoster_(me, matches);
+  const n = matches.length;
+  email.intro = 'Hi ' + me.firstName + '! Cardinal Carpool now emails you when someone matches your trip. You\'re ' +
+    tripPhrase_(me) + ' at ' + rideTime_(me) + ' on ' + niceDate_(me) + ', and ' +
+    (n === 1 ? 'this ride already lines up' : 'these rides already line up') + ' with your times:';
+  return email;
+}
+
 function matchEmailForExisting_(them, me, overlap) {
   return {
     to: them,
@@ -476,7 +530,10 @@ function sendEmail_(msg) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   const countKey = 'brevoSent:' + today;
   const sent = Number(props.getProperty(countKey) || 0);
-  if (sent >= BREVO_DAILY_CAP) return console.warn('Daily email cap reached; skipped ' + msg.to.email);
+  if (sent >= BREVO_DAILY_CAP) {
+    console.warn('Daily email cap reached; skipped ' + msg.to.email);
+    return false;
+  }
 
   const unsubUrl = unsubscribeUrl_(msg.to.email);
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -511,9 +568,10 @@ function sendEmail_(msg) {
   });
   if (res.getResponseCode() >= 300) {
     console.error('Brevo error ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
-    return;
+    return false;
   }
   props.setProperty(countKey, String(sent + 1));
+  return true;
 }
 
 /** Run from the editor to check the Brevo setup: sends one test email to SENDER_EMAIL. */
