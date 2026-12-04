@@ -1,12 +1,12 @@
 /**
- * Cardinal Carpool — Google Apps Script backend.
+ * Cardinal Carpool - Google Apps Script backend.
  *
  * Storage: the "Rides" tab of the Google Sheet this script is bound to.
  *
  * Setup (see README.md):
- *   1. Project Settings → Script properties → add ADMIN_PASSWORD.
+ *   1. Project Settings > Script properties > add ADMIN_PASSWORD.
  *   2. Run setup() once from the editor (creates the sheet tab).
- *   3. Deploy → New deployment → Web app → Execute as: Me, Who has access: Anyone.
+ *   3. Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone.
  *   4. Paste the /exec URL into js/config.js.
  */
 
@@ -194,7 +194,7 @@ function readRides_() {
 
 function writeRow_(rowNumber, ride) {
   const range = sheet_().getRange(rowNumber, 1, 1, HEADERS.length);
-  range.setNumberFormat('@'); // plain text: keeps "+1 650…" and dates from being reinterpreted
+  range.setNumberFormat('@'); // plain text: keeps "+1 650..." and dates from being reinterpreted
   range.setValues([HEADERS.map((h) => (ride[h] == null ? '' : String(ride[h])))]);
 }
 
@@ -307,7 +307,7 @@ function defaultWindow_(r) {
 }
 
 function offset_(v, fallback) {
-  // Blank (rides posted before windows existed) or invalid → the default.
+  // Blank (rides posted before windows existed) or invalid -> the default.
   if (v === '' || v == null || MATCH_OFFSETS.indexOf(Number(v)) === -1) return String(fallback);
   return String(Number(v));
 }
@@ -319,7 +319,7 @@ function oneOf_(v, list, label) {
 
 function validUrl_(v) {
   const s = String(v == null ? '' : v).trim();
-  if (!/^https:\/\/[^\s"<>]{3,500}$/.test(s)) throw new Error('Please enter the order form link (https://…).');
+  if (!/^https:\/\/[^\s"<>]{3,500}$/.test(s)) throw new Error('Please enter the order form link (https://...).');
   return s;
 }
 
@@ -362,7 +362,7 @@ const SITE_URL = 'https://cardinalcarpool.github.io/';
 const HEADER_IMG = SITE_URL + 'img/email-header.png'; // drawn art for the email header, hosted with the site
 const SENDER_NAME = 'Cardinal Carpool';
 const SENDER_EMAIL = 'sdesai05@stanford.edu'; // reply-to address, and where test emails go
-const QUOTA_RESERVE = 3; // keep a few of the account's daily emails (≈100 personal / 1,500 Workspace) in reserve
+const QUOTA_RESERVE = 3; // keep a few of the account's daily emails (~100 personal / 1,500 Workspace) in reserve
 const MAX_EMAILS_PER_POST = 12; // the new rider plus at most 11 people they matched
 
 function windowOf_(r) {
@@ -406,8 +406,8 @@ function previewCatchUpEmails() {
   const plan = catchUpPlan_();
   Logger.log(plan.length + ' riders would get a catch-up email (Gmail emails left today: ' +
     MailApp.getRemainingDailyQuota() + '). Nothing was sent.');
-  plan.slice(0, 20).forEach((p) => Logger.log('  ' + p.me.firstName + ' · ' + p.me.date + ' ' + p.me.time + ' ' +
-    p.me.airport + ' · ' + p.matches.length + ' match' + (p.matches.length === 1 ? '' : 'es')));
+  plan.slice(0, 20).forEach((p) => Logger.log('  ' + p.me.firstName + ' | ' + p.me.date + ' ' + p.me.time + ' ' +
+    p.me.airport + ' | ' + p.matches.length + ' match' + (p.matches.length === 1 ? '' : 'es')));
 }
 
 function sendCatchUpEmails() {
@@ -491,7 +491,7 @@ function niceTime_(mins) {
 }
 
 function rangeText_(o) {
-  return o.start === o.end ? niceTime_(o.start) : niceTime_(o.start) + '–' + niceTime_(o.end);
+  return o.start === o.end ? niceTime_(o.start) : niceTime_(o.start) + '\u2013' + niceTime_(o.end);
 }
 
 function rideTime_(r) {
@@ -524,8 +524,7 @@ function matchEmailForPoster_(me, matches) {
 
 function shuttleLine_(s) {
   return {
-    text: 'SSS $5 airport shuttle at ' + rideTime_(s) + (s.status === 'low' ? ' (few seats left!)' : '') +
-      (s.notes ? ' · ' + s.notes : ''),
+    text: 'SSS $5 airport shuttle at ' + rideTime_(s) + (s.status === 'low' ? ' (few seats left!)' : ''),
     contacts: contactsOf_(s),
   };
 }
@@ -608,8 +607,8 @@ function matchEmailForExisting_(them, me, overlap) {
 
 /** Plain-ASCII copy for the text part of an email: dashes/dots spelled plainly, accents dropped. */
 function ascii_(s) {
-  return String(s).replace(/[–—]/g, '-').replace(/·/g, '|').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x00-\x7f]/g, '');
+  return String(s).replace(/[\u2013\u2014]/g, '-').replace(/\u00b7/g, '|').replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x00-\x7f]/g, '');
 }
 
 function sendEmail_(msg) {
@@ -620,32 +619,45 @@ function sendEmail_(msg) {
 
   const unsubUrl = unsubscribeUrl_(msg.to.email);
   // Plain HTML that inherits the reader's normal email font and colors (works in light and dark mode).
-  // Non-ASCII characters (–, ·, é…) become numeric entities so no mail client can garble them.
+  // Non-ASCII characters (dashes, dots, accents) become numeric entities so no mail client can garble them.
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     .replace(/[^\x00-\x7f]/gu, (c) => '&#' + c.codePointAt(0) + ';');
-  const p = (inner) => '<p style="margin:0 0 16px">' + inner + '</p>';
-  // Header: the winter art as a full-width picture (never cropped, scales down on phones), then the name in
-  // Stanford cardinal on a cardinal underline. A plain <img> works in every mail app, Outlook included.
-  const header =
-    '<div style="max-width:600px;margin:0 0 22px">' +
-    '<img src="' + HEADER_IMG + '" width="600" alt="Cardinal Carpool" ' +
-    'style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:12px">' +
-    '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:36px;font-weight:bold;color:#8c1515;' +
-    'line-height:1.15;padding-top:16px">Cardinal Carpool</div>' +
-    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:17px;color:#8c1515;padding:4px 0 14px;' +
-    'border-bottom:3px solid #8c1515">Post your trip, find a friend, and split the cost.</div>' +
-    '</div>';
+  const p = (inner) => '<p style="margin:0 0 22px;font-size:25pt;line-height:1.4">' + inner + '</p>';
+  const boldTimes = (h) => h.replace(/\b\d{1,2}:\d{2} (?:AM|PM)\b/g, '<b>$&</b>');
+  // Small uppercase "typewriter" text for the strip above the frame and the footer below it.
+  const META = 'font-family:Menlo,Consolas,\'Courier New\',monospace;font-size:13pt;letter-spacing:1px;' +
+    'text-transform:uppercase;color:#8a8a8a;line-height:1.6';
+  const metaLink = (href, label) => '<a href="' + esc(href) + '" style="color:#8a8a8a;text-decoration:underline">' + label + '</a>';
+  const year = Utilities.formatDate(new Date(), TZ, 'yyyy');
+  // Layout: a centered column (tables, so it holds up in Gmail, Outlook and Apple Mail): date strip, a thin
+  // cardinal frame around the art + message, then a two-column footer and a short note.
   const html =
-    '<div style="font-size:19px;line-height:1.55;max-width:600px">' +
-    header +
-    p(esc(msg.intro)) +
-    msg.lines.map((l) => p(esc(l.text) +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+    '<td align="center" style="padding:28px 12px">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:760px">' +
+    '<tr><td align="left" style="' + META + ';padding:0 2px 10px">' + Utilities.formatDate(new Date(), TZ, 'M.d.yyyy') + '</td>' +
+    '<td align="right" style="' + META + ';padding:0 2px 10px">Cardinal Carpool</td></tr>' +
+    '<tr><td colspan="2" style="border:1px solid #8c1515;padding:28px 28px 8px">' +
+    '<img src="' + HEADER_IMG + '" width="700" alt="Cardinal Carpool" ' +
+    'style="display:block;width:100%;height:auto;border:0;border-radius:10px">' +
+    '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:34pt;font-weight:bold;color:#8c1515;' +
+    'line-height:1.1;padding:22px 0 4px;text-align:center">Cardinal Carpool</div>' +
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:17pt;color:#8c1515;text-align:center;' +
+    'padding:0 0 26px">Post your trip, find a friend, and split the cost.</div>' +
+    p(boldTimes(esc(msg.intro))) +
+    msg.lines.map((l) => p(boldTimes(esc(l.text)) +
       l.contacts.map((c) => '<br>' + esc(c.label) + ': <a href="' + esc(c.href) + '">' + esc(c.text) + '</a>').join(''))).join('') +
     p('Reach out to split the cost. Safe travels!') +
     p('With Love,<br>SSS') +
-    p('You got this because you posted a ride on <a href="' + SITE_URL + '">Cardinal Carpool</a> and asked to hear about ' +
-      'matches. <a href="' + esc(unsubUrl) + '">Unsubscribe</a>') +
-    '</div>';
+    '</td></tr>' +
+    '<tr><td align="left" valign="top" style="' + META + ';padding:14px 2px 0">Cardinal Carpool ' + year +
+    '<br>Made with &lt;3 by SSS</td>' +
+    '<td align="right" valign="top" style="' + META + ';padding:14px 2px 0">' + metaLink(SITE_URL, 'Visit the site') +
+    '<br>' + metaLink(unsubUrl, 'Unsubscribe') + '</td></tr>' +
+    '<tr><td colspan="2" style="' + META + ';text-transform:none;letter-spacing:0;padding:20px 2px 0">' +
+    'You got this because you posted a ride on Cardinal Carpool and asked to hear about matches. ' +
+    'Cardinal Carpool is a student project run by SSS.</td></tr>' +
+    '</table></td></tr></table>';
   const text = ascii_(msg.intro + '\n\n' +
     msg.lines.map((l) => l.text + l.contacts.map((c) => '\n' + c.label + ': ' + c.text).join('')).join('\n\n') +
     '\n\nReach out to split the cost. Safe travels!\n\nWith Love,\nSSS\n\n' +
