@@ -202,6 +202,16 @@
         demoWrite(rides);
         return { ride: strip(shuttle) };
       }
+      case 'adminUpdateShuttle': {
+        await admin();
+        const s = rides.find((x) => x.id === payload.id && x.type === 'shuttle');
+        if (!s) throw new Error('Shuttle not found.');
+        const u = payload.shuttle || {};
+        if (!/^https:\/\/\S{3,}$/.test(u.orderUrl || '')) throw new Error('Please enter the order form link (https://…).');
+        Object.assign(s, u, { updatedAt: new Date().toISOString() });
+        demoWrite(rides);
+        return { ride: strip(s) };
+      }
       case 'adminSetStatus': {
         await admin();
         const s = rides.find((x) => x.id === payload.id && x.type === 'shuttle');

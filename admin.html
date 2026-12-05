@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=202612041200">
+  <link rel="stylesheet" href="css/styles.css?v=202612051200">
 </head>
 <body>
   <header class="site-header">
@@ -129,9 +129,19 @@
           </section>
         </div>
 
+        <div>
         <section class="card">
           <div class="filter-bar" style="margin:0 0 8px">
-            <h2 style="margin:0">All rides</h2>
+            <h2 style="margin:0">Edit shuttles</h2>
+            <label class="count" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="showPastShuttles"> Show past shuttles</label>
+          </div>
+          <p class="sub" style="margin-bottom:10px">Change ticket status, fix details, or delete a shuttle.</p>
+          <div id="shuttleList" class="shuttle-list"></div>
+        </section>
+
+        <section class="card section-gap">
+          <div class="filter-bar" style="margin:0 0 8px">
+            <h2 style="margin:0">Rider posts</h2>
             <label class="count" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="showPast"> Show past rides</label>
           </div>
           <div class="table-wrap">
@@ -143,6 +153,7 @@
             </table>
           </div>
         </section>
+        </div>
       </div>
     </div>
   </main>
@@ -156,9 +167,9 @@
   <dialog id="shareDialog"></dialog>
   <div class="toast-wrap" id="toasts" aria-live="polite"></div>
 
-  <script src="js/config.js?v=202612041200"></script>
-  <script src="js/api.js?v=202612041200"></script>
-  <script src="js/ui.js?v=202612041200"></script>
-  <script src="js/admin.js?v=202612041200"></script>
+  <script src="js/config.js?v=202612051200"></script>
+  <script src="js/api.js?v=202612051200"></script>
+  <script src="js/ui.js?v=202612051200"></script>
+  <script src="js/admin.js?v=202612051200"></script>
 </body>
 </html>

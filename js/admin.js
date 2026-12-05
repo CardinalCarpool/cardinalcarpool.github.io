@@ -103,25 +103,20 @@
     $('#statRides').textContent = upcoming.filter((r) => r.type === 'rider').length;
     $('#statShuttles').textContent = upcoming.filter((r) => r.type === 'shuttle').length;
 
-    const list = ($('#showPast').checked ? rides : upcoming).slice().sort((a, b) => minutesOf(a) - minutesOf(b));
+    renderShuttles(cutoff);
+
+    const list = ($('#showPast').checked ? rides : upcoming).filter((r) => r.type === 'rider')
+      .sort((a, b) => minutesOf(a) - minutesOf(b));
     if (!list.length) {
-      $('#rideRows').innerHTML = '<tr><td colspan="6" class="empty">No rides yet.</td></tr>';
+      $('#rideRows').innerHTML = '<tr><td colspan="6" class="empty">No rider posts yet.</td></tr>';
       return;
     }
     $('#rideRows').innerHTML = list.map((r) => {
       const past = minutesOf(r) < cutoff;
       const trip = r.direction === 'to' ? `Stanford → ${r.airport}` : `${r.airport} → Stanford`;
-      const statusPick = `<select class="status-pick" data-status="${esc(r.id)}" aria-label="Ticket status">
-          ${[['', 'Seats available'], ['low', 'Low tickets'], ['soldout', 'Sold out']]
-            .map(([v, label]) => `<option value="${v}"${(r.status || '') === v ? ' selected' : ''}>${label}</option>`).join('')}
-        </select>`;
-      const who = r.type === 'shuttle'
-        ? `<span class="badge badge-shuttle">$5 Shuttle</span>${statusPick}`
-        : `${esc(r.firstName)}<div class="count">${esc(r.airline)}</div>`;
-      const contact = r.type === 'shuttle'
-        ? (r.orderUrl ? `<a href="${esc(r.orderUrl)}" target="_blank" rel="noopener">Order form</a>` : '') +
-          (r.notes ? `<div class="count">${esc(r.notes)}</div>` : '')
-        : [r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : '', esc(r.phone || '')].filter(Boolean).join('<br>');
+      const who = `${esc(r.firstName)}<div class="count">${esc(r.airline)}</div>`;
+      const contact = [r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : '', esc(r.phone || '')]
+        .filter(Boolean).join('<br>');
       return `<tr class="${past ? 'past' : ''}">
         <td><strong>${esc(isoToMDY(r.date))}</strong><div class="count">${esc(fmtTime(r.time))}</div></td>
         <td>${esc(trip)}</td>
@@ -133,6 +128,122 @@
     }).join('');
   }
   $('#showPast').addEventListener('change', render);
+
+  // ---------- edit shuttles ----------
+  const STATUS_LABELS = [['', 'Seats available'], ['low', 'Low tickets'], ['soldout', 'Sold out']];
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label)}</option>`;
+  let editingShuttle = null; // id of the shuttle whose edit form is open
+
+  function renderShuttles(cutoff) {
+    const list = rides.filter((r) => r.type === 'shuttle' && ($('#showPastShuttles').checked || minutesOf(r) >= cutoff))
+      .sort((a, b) => minutesOf(a) - minutesOf(b));
+    if (!list.length) {
+      $('#shuttleList').innerHTML = '<p class="empty" style="padding:20px 0">No upcoming shuttles. Add one with the form.</p>';
+      return;
+    }
+    $('#shuttleList').innerHTML = list.map((s) => {
+      const past = minutesOf(s) < cutoff;
+      const trip = s.direction === 'to' ? `${placeOf(s)} → ${s.airport}` : `${s.airport} → ${placeOf(s)}`;
+      const statusPick = `<select class="status-pick" data-status="${esc(s.id)}" aria-label="Ticket status">
+          ${STATUS_LABELS.map(([v, label]) => opt(v, label, s.status || '')).join('')}</select>`;
+      const editing = editingShuttle === s.id;
+      return `<div class="shuttle-item${past ? ' past' : ''}${s.status === 'low' ? ' low' : ''}${s.status === 'soldout' ? ' soldout' : ''}" data-id="${esc(s.id)}">
+        <div class="shuttle-head">
+          <div class="shuttle-sum">
+            <strong>${esc(isoToMDY(s.date))} · ${esc(fmtTime(s.time))}</strong>
+            <div>${esc(trip)}</div>
+            ${s.notes ? `<div class="count">${esc(s.notes)}</div>` : ''}
+            ${s.orderUrl ? `<a class="count" href="${esc(s.orderUrl)}" target="_blank" rel="noopener">Ticket link ↗</a>` : ''}
+          </div>
+          <div class="shuttle-actions">
+            ${statusPick}
+            <button class="btn btn-ghost btn-sm" type="button" data-edit-shuttle="${esc(s.id)}">${editing ? 'Close' : 'Edit'}</button>
+            <button class="btn btn-danger btn-sm" type="button" data-del="${esc(s.id)}">Delete</button>
+          </div>
+        </div>
+        ${editing ? shuttleEditForm(s) : ''}
+      </div>`;
+    }).join('');
+    const form = $('#shuttleList .shuttle-edit');
+    if (form) {
+      fillLocations(form.location);
+      form.location.value = (rides.find((r) => r.id === editingShuttle) || {}).location || '';
+      form.location.addEventListener('change', () => { form.querySelector('.other-field').hidden = form.location.value !== 'Other'; });
+    }
+  }
+
+  function shuttleEditForm(s) {
+    return `<form class="shuttle-edit" data-id="${esc(s.id)}" novalidate>
+      <div class="row-2">
+        <div class="field"><label>Direction</label><select name="direction">
+          ${opt('to', 'To airport', s.direction)}${opt('from', 'To Stanford', s.direction)}</select></div>
+        <div class="field"><label>Airport</label><select name="airport">
+          ${['SFO', 'SJC', 'OAK'].map((a) => opt(a, a, s.airport)).join('')}</select></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Date</label>
+          <input type="text" name="date" value="${esc(isoToMDY(s.date))}" placeholder="MM/DD/YYYY" inputmode="numeric" maxlength="10"></div>
+        <div class="field"><label>Departure time</label><input type="time" name="time" value="${esc(s.time)}"></div>
+      </div>
+      <div class="field"><label>Pickup / drop-off location</label><select name="location"></select></div>
+      <div class="field other-field"${s.location === 'Other' ? '' : ' hidden'}><label>Where exactly?</label>
+        <input type="text" name="locationOther" maxlength="80" value="${esc(s.locationOther || '')}"></div>
+      <div class="field"><label>Ticket link</label><input type="url" name="orderUrl" value="${esc(s.orderUrl || '')}"></div>
+      <div class="field"><label>Notes (optional)</label><textarea name="notes" maxlength="300">${esc(s.notes || '')}</textarea></div>
+      <div class="shuttle-edit-actions">
+        <button class="btn btn-primary btn-sm" type="submit">Save changes</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-edit-shuttle="${esc(s.id)}">Cancel</button>
+      </div>
+      <p class="form-error" role="alert"></p>
+    </form>`;
+  }
+
+  $('#showPastShuttles').addEventListener('change', render);
+
+  $('#shuttleList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-edit-shuttle]');
+    if (!btn) return;
+    editingShuttle = editingShuttle === btn.dataset.editShuttle ? null : btn.dataset.editShuttle;
+    render();
+    const form = $('#shuttleList .shuttle-edit');
+    if (form) form.time.focus();
+  });
+
+  $('#shuttleList').addEventListener('submit', async (e) => {
+    const form = e.target.closest('.shuttle-edit');
+    if (!form) return;
+    e.preventDefault();
+    const err = form.querySelector('.form-error');
+    const date = mdyToIso(form.date.value.trim());
+    const shuttle = {
+      direction: form.direction.value,
+      airport: form.airport.value,
+      date,
+      time: form.time.value,
+      location: form.location.value,
+      locationOther: form.location.value === 'Other' ? form.locationOther.value.trim() : '',
+      orderUrl: form.orderUrl.value.trim(),
+      notes: form.notes.value.trim(),
+    };
+    err.textContent =
+      !date ? 'Enter the date as MM/DD/YYYY.' :
+      !shuttle.time ? 'Enter a time.' :
+      !shuttle.location ? 'Choose a location.' :
+      shuttle.location === 'Other' && !shuttle.locationOther ? 'Say where for "Other".' :
+      !/^https:\/\/\S{3,}$/.test(shuttle.orderUrl) ? 'Enter the ticket link (starting with https://).' : '';
+    if (err.textContent) return;
+    const save = form.querySelector('[type=submit]');
+    save.disabled = true;
+    try {
+      await admin('adminUpdateShuttle', { id: form.dataset.id, shuttle });
+      editingShuttle = null;
+      toast('Shuttle updated.');
+      await refresh();
+    } catch (ex) {
+      err.textContent = ex.message;
+      save.disabled = false;
+    }
+  });
 
   // ---------- CSV exports (built here from the loaded rides) ----------
   const EXPORT_WINDOW = { before: 30, after: 30 };
@@ -210,7 +321,7 @@
     $('#exportResult').textContent = `Exported ${rows.length} trip${rows.length === 1 ? '' : 's'} with a match.`;
   });
 
-  $('#rideRows').addEventListener('change', async (e) => {
+  $('#shuttleList').addEventListener('change', async (e) => {
     const pick = e.target.closest('[data-status]');
     if (!pick) return;
     const r = rides.find((x) => x.id === pick.dataset.status);
@@ -219,6 +330,11 @@
     try {
       await admin('adminSetStatus', { id: pick.dataset.status, status: pick.value });
       if (r) r.status = pick.value;
+      const item = pick.closest('.shuttle-item');
+      if (item) {
+        item.classList.toggle('low', pick.value === 'low');
+        item.classList.toggle('soldout', pick.value === 'soldout');
+      }
       toast(pick.value === 'soldout' ? 'Marked sold out.' : pick.value === 'low' ? 'Marked low tickets.' : 'Marked seats available.');
     } catch (ex) {
       pick.value = before;
@@ -228,7 +344,7 @@
     }
   });
 
-  $('#rideRows').addEventListener('click', async (e) => {
+  const onDelete = async (e) => {
     const del = e.target.closest('[data-del]');
     if (!del) return;
     const r = rides.find((x) => x.id === del.dataset.del);
@@ -242,7 +358,9 @@
       toast(ex.message, true);
       del.disabled = false;
     }
-  });
+  };
+  $('#rideRows').addEventListener('click', onDelete);
+  $('#shuttleList').addEventListener('click', onDelete);
 
   // ---------- resume session ----------
   let saved = '';

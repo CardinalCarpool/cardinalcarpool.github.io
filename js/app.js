@@ -314,7 +314,7 @@
       ? `${route}${r.notes ? ` · ${esc(r.notes)}` : ''}`
       : `${route} · ${esc(r.airline)}`;
 
-    return `<article class="ride${r.type === 'shuttle' ? ' shuttle' : ''}${r.status === 'soldout' ? ' soldout' : ''}${mine ? ' mine' : ''}" data-id="${esc(r.id)}">
+    return `<article class="ride${r.type === 'shuttle' ? ' shuttle' : ''}${r.status === 'soldout' ? ' soldout' : ''}${r.type === 'shuttle' && r.status === 'low' ? ' low' : ''}${mine ? ' mine' : ''}" data-id="${esc(r.id)}">
       <div class="ride-time">${esc(fmtTime(r.time))}<small>${r.direction === 'to' ? 'To' : 'From'} ${esc(r.airport)}</small></div>
       <div class="ride-main">
         <div class="ride-name">${esc(r.type === 'shuttle' ? '$5 Shuttle' : r.firstName)} ${badges}</div>

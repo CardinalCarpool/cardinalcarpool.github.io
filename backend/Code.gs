@@ -95,6 +95,9 @@ function route_(req) {
     case 'adminSetStatus':
       requireAdmin_(req.password);
       return withLock_(() => setShuttleStatus_(req.id, req.status));
+    case 'adminUpdateShuttle':
+      requireAdmin_(req.password);
+      return withLock_(() => updateShuttle_(req.id, req.shuttle));
     default:
       throw new Error('Unknown action.');
   }
@@ -239,9 +242,10 @@ function removeOwnRide_(id, editKey) {
   return { removed: true };
 }
 
-function addShuttle_(input) {
+/** The editable fields of a shuttle, validated (shared by add and edit). */
+function shuttleFields_(input) {
   const s = input || {};
-  const shuttle = {
+  return {
     direction: oneOf_(s.direction, DIRECTIONS, 'direction'),
     date: validDate_(s.date),
     time: validTime_(s.time),
@@ -255,6 +259,10 @@ function addShuttle_(input) {
     notes: text_(s.notes, 300, false),
     orderUrl: validUrl_(s.orderUrl),
   };
+}
+
+function addShuttle_(input) {
+  const shuttle = shuttleFields_(input);
   shuttle.id = Utilities.getUuid();
   shuttle.createdAt = new Date().toISOString();
   shuttle.updatedAt = shuttle.createdAt;
@@ -262,6 +270,16 @@ function addShuttle_(input) {
   shuttle.editKey = '';
   shuttle.notify = 'pending'; // not yet announced to matching riders (older shuttles stay blank)
   appendRide_(shuttle);
+  return { ride: publicRide_(shuttle) };
+}
+
+/** Admin edit: replaces a shuttle's details; keeps its id, ticket status and announcement state. */
+function updateShuttle_(id, input) {
+  const shuttle = readRides_().find((r) => r.id === id);
+  if (!shuttle || shuttle.type !== 'shuttle') throw new Error('Shuttle not found.');
+  Object.assign(shuttle, shuttleFields_(input), { updatedAt: new Date().toISOString() });
+  if (input && input.status != null) shuttle.status = oneOf_(input.status, SHUTTLE_STATUSES, 'status');
+  writeRow_(shuttle._row, shuttle);
   return { ride: publicRide_(shuttle) };
 }
 

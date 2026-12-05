@@ -306,6 +306,21 @@ input[aria-invalid='true'] { border-color: var(--accent); }
 .badge-match { background: var(--success-soft); color: var(--success); border-color: transparent; }
 .badge-low { background: var(--gold-soft); color: var(--gold); border-color: transparent; }
 .badge-soldout { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+/* Admin: Edit shuttles pane */
+.shuttle-list { display: grid; gap: 10px; }
+.shuttle-item { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--cardinal-soft); }
+.shuttle-item.low { background: var(--gold-soft); border-color: color-mix(in srgb, var(--stanford-poppy) 55%, var(--border)); }
+.shuttle-item.soldout { background: var(--surface); opacity: 0.8; }
+.shuttle-item.past { opacity: 0.55; }
+.shuttle-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.shuttle-sum { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
+.shuttle-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.shuttle-actions select.status-pick { margin-top: 0; }
+.shuttle-edit { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.shuttle-edit-actions { display: flex; gap: 8px; }
+/* Few seats left: warm gold highlight instead of the usual cardinal tint */
+.ride.shuttle.low { background: var(--gold-soft); border-color: color-mix(in srgb, var(--stanford-poppy) 55%, var(--border)); }
+.ride.shuttle.low .badge-low { background: var(--stanford-poppy); color: #fff; }
 .ride.soldout { background: var(--surface); border-color: var(--border); }
 .ride.soldout .ride-time, .ride.soldout .ride-meta { opacity: 0.65; }
 .ride.soldout .btn:disabled { cursor: default; }
