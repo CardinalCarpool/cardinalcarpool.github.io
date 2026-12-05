@@ -305,7 +305,7 @@
       actions = `<button class="btn btn-ghost btn-sm" data-edit="${esc(r.id)}">Edit</button>
         <button class="btn btn-danger btn-sm" data-remove="${esc(r.id)}">Remove</button>`;
     } else {
-      // The ride list doesn't include contacts. "Show contact" fetches this rider's, then the
+      // The ride list doesn't include contacts. "Contact" fetches this rider's, then the
       // Email / Text buttons open the right app (or a popup with the details).
       const c = contacts.get(r.id);
       const btn = (how, icon, label) =>
@@ -314,7 +314,7 @@
         if (c.email) actions += btn('email', ICON.mail, 'Email');
         if (c.phone) actions += btn('text', ICON.text, 'Text');
       } else if (r.hasEmail || r.hasPhone || r.email || r.phone) {
-        actions = `<button class="btn btn-ghost btn-sm" type="button" data-show-contact="${esc(r.id)}">${ICON.user}Show contact</button>`;
+        actions = `<button class="btn btn-ghost btn-sm" type="button" data-show-contact="${esc(r.id)}">${ICON.user}Contact</button>`;
       }
     }
 
@@ -382,7 +382,7 @@
       `Are you interested in carpooling at ${meet}? - ${mine.m.firstName} (via Cardinal Carpool)`;
   }
 
-  // Contacts fetched with "Show contact" this visit, by ride id: { email, phone }.
+  // Contacts fetched with "Contact" this visit, by ride id: { email, phone }.
   const contacts = new Map();
 
   async function showContact(btn) {
@@ -402,7 +402,7 @@
     } catch (ex) {
       toast(ex.message, true);
       btn.disabled = false;
-      btn.innerHTML = `${ICON.user}Show contact`;
+      btn.innerHTML = `${ICON.user}Contact`;
     }
   }
 
