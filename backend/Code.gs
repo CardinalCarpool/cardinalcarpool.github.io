@@ -76,6 +76,8 @@ function route_(req) {
       return withLock_(() => updateRide_(req.id, req.editKey, req.ride));
     case 'remove':
       return withLock_(() => removeOwnRide_(req.id, req.editKey));
+    case 'contact':
+      return { contact: contactOf_(req.id) };
 
     case 'adminLogin':
       requireAdmin_(req.password);
@@ -146,13 +148,37 @@ function invalidateListCache_() {
   CacheService.getScriptCache().remove('rides:meta');
 }
 
-/** Public ride without empty fields, to keep the list download small. */
+/**
+ * Public ride without empty fields, to keep the list download small. Email and phone are left out
+ * (only hasEmail / hasPhone say they exist) so nobody can copy every contact from one download;
+ * the "Show contact" button fetches one rider's details with the 'contact' action.
+ */
 function compactRide_(r) {
   const out = publicRide_(r);
+  if (out.email) out.hasEmail = true;
+  if (out.phone) out.hasPhone = true;
+  delete out.email;
+  delete out.phone;
   Object.keys(out).forEach((k) => {
     if (out[k] === '' || out[k] == null || k === 'createdAt') delete out[k];
   });
   return out;
+}
+
+// ---------- Contact lookups ("Show contact" button) ----------
+// One rider at a time, upcoming rides only. Apps Script can't see who is asking, so the brake is
+// a site-wide cap per 10 minutes: far above normal use, but it slows anyone copying contacts in bulk.
+const CONTACT_LIMIT = 150; // lookups per 10 minutes, for the whole site
+
+function contactOf_(id) {
+  const r = readRides_().find((x) => x.id === String(id || ''));
+  if (!r || r.type !== 'rider' || !isUpcoming_(r)) throw new Error('That ride is no longer listed.');
+  const cache = CacheService.getScriptCache();
+  const key = 'contact:' + Math.floor(Date.now() / 600000);
+  const used = Number(cache.get(key) || 0);
+  if (used >= CONTACT_LIMIT) throw new Error('Lots of people are looking up contacts right now. Please try again in a few minutes.');
+  cache.put(key, String(used + 1), 900);
+  return { email: r.email || '', phone: r.phone || '' };
 }
 
 // ---------- Auth ----------

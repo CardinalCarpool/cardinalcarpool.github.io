@@ -121,7 +121,8 @@
   function startEdit(id) {
     const mine = myRides.get(id);
     if (!mine) return;
-    const latest = rides.find((r) => r.id === id) || mine.ride;
+    // The public list has no email/phone, so those come from the copy saved when you posted.
+    const latest = Object.assign({}, mine.ride, rides.find((r) => r.id === id));
     editingId = id;
     fillForm(latest);
     // A ride has one direction; to add the other trip, post it separately.
@@ -275,6 +276,7 @@
   // ---------- rendering ----------
   const ICON = {
     mail: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>',
+    user: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
     text: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
   };
 
@@ -303,11 +305,17 @@
       actions = `<button class="btn btn-ghost btn-sm" data-edit="${esc(r.id)}">Edit</button>
         <button class="btn btn-danger btn-sm" data-remove="${esc(r.id)}">Remove</button>`;
     } else {
-      // Contact details stay hidden; the buttons open the right app (or a popup with the details).
+      // The ride list doesn't include contacts. "Show contact" fetches this rider's, then the
+      // Email / Text buttons open the right app (or a popup with the details).
+      const c = contacts.get(r.id);
       const btn = (how, icon, label) =>
         `<button class="btn btn-ghost btn-sm" type="button" data-contact="${how}" data-ride="${esc(r.id)}">${icon}${label}</button>`;
-      if (r.email) actions += btn('email', ICON.mail, 'Email');
-      if (r.phone) actions += btn('text', ICON.text, 'Text');
+      if (c) {
+        if (c.email) actions += btn('email', ICON.mail, 'Email');
+        if (c.phone) actions += btn('text', ICON.text, 'Text');
+      } else if (r.hasEmail || r.hasPhone || r.email || r.phone) {
+        actions = `<button class="btn btn-ghost btn-sm" type="button" data-show-contact="${esc(r.id)}">${ICON.user}Show contact</button>`;
+      }
     }
 
     const sub = r.type === 'shuttle'
@@ -374,14 +382,39 @@
       `Are you interested in carpooling at ${meet}? - ${mine.m.firstName} (via Cardinal Carpool)`;
   }
 
+  // Contacts fetched with "Show contact" this visit, by ride id: { email, phone }.
+  const contacts = new Map();
+
+  async function showContact(btn) {
+    const id = btn.dataset.showContact;
+    const r = rides.find((x) => x.id === id);
+    if (r && (r.email || r.phone)) { // list from a backend that still includes contacts
+      contacts.set(id, { email: r.email || '', phone: r.phone || '' });
+      render();
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Loading…';
+    try {
+      const res = await call({ action: 'contact', id });
+      contacts.set(id, res.contact || {});
+      render();
+    } catch (ex) {
+      toast(ex.message, true);
+      btn.disabled = false;
+      btn.innerHTML = `${ICON.user}Show contact`;
+    }
+  }
+
   function contactRider(r, how) {
+    const c = contacts.get(r.id) || {};
     const where = r.direction === 'to' ? r.airport : 'Stanford';
     const message = contactMessage(r);
-    const digits = (r.phone || '').replace(/[^0-9+]/g, '');
+    const digits = (c.phone || '').replace(/[^0-9+]/g, '');
     const href = how === 'email'
-      ? `mailto:${r.email}?subject=${encodeURIComponent(`Carpool to ${where}?`)}&body=${encodeURIComponent(message)}`
+      ? `mailto:${c.email}?subject=${encodeURIComponent(`Carpool to ${where}?`)}&body=${encodeURIComponent(message)}`
       : `sms:${digits}?&body=${encodeURIComponent(message)}`;
-    const value = how === 'email' ? r.email : r.phone;
+    const value = how === 'email' ? c.email : c.phone;
     window.UI.openWithFallback(href, { name: r.firstName, how, value, message });
   }
 
@@ -423,6 +456,8 @@
   }
 
   async function onListClick(e) {
+    const showBtn = e.target.closest('[data-show-contact]');
+    if (showBtn) { showContact(showBtn); return; }
     const contactBtn = e.target.closest('[data-contact]');
     if (contactBtn) {
       const r = rides.find((x) => x.id === contactBtn.dataset.ride);

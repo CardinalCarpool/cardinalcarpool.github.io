@@ -160,8 +160,18 @@
       if ((await sha256(payload.password || '')) !== DEMO_PW_SHA256) throw new Error('Incorrect password.');
     };
     switch (payload.action) {
-      case 'list':
-        return { rides: rides.filter((r) => minutesOf(r) >= nowMinutes() - 60).map(strip) };
+      case 'list': // like the real backend: contacts left out, only whether they exist
+        return {
+          rides: rides.filter((r) => minutesOf(r) >= nowMinutes() - 60).map((r) => {
+            const { email, phone, ...pub } = strip(r);
+            return Object.assign(pub, email ? { hasEmail: true } : {}, phone ? { hasPhone: true } : {});
+          }),
+        };
+      case 'contact': {
+        const r = rides.find((x) => x.id === payload.id && x.type === 'rider' && minutesOf(x) >= nowMinutes() - 60);
+        if (!r) throw new Error('That ride is no longer listed.');
+        return { contact: { email: r.email || '', phone: r.phone || '' } };
+      }
       case 'add': {
         const now = new Date().toISOString();
         const ride = Object.assign(demoValidate({ ...payload.ride }), {
