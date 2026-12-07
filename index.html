@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=202612051310">
+  <link rel="stylesheet" href="css/styles.css?v=202612061000">
 </head>
 <body>
   <header class="site-header">
@@ -98,7 +98,7 @@
             </div>
             <div class="field">
               <label for="to_airline">Airline</label>
-              <input type="text" id="to_airline" name="to_airline" list="airlineList" placeholder="e.g. United" autocomplete="off">
+              <select id="to_airline" name="to_airline" data-airline></select>
             </div>
             <div class="notify-box flex-box">
               <span class="label">🤝 I'm flexible: I could leave Stanford</span>
@@ -163,7 +163,7 @@
             </div>
             <div class="field">
               <label for="from_airline">Airline</label>
-              <input type="text" id="from_airline" name="from_airline" list="airlineList" placeholder="e.g. United" autocomplete="off">
+              <select id="from_airline" name="from_airline" data-airline></select>
             </div>
             <div class="notify-box flex-box">
               <span class="label">🤝 I'm flexible: I could leave the airport</span>
@@ -199,7 +199,6 @@
               </div>
             </div>
           </fieldset>
-          <datalist id="airlineList"></datalist>
 
           <div class="field">
             <label for="location" id="locationLabel">Pickup location</label>
@@ -305,10 +304,10 @@
   <dialog id="shareDialog" aria-labelledby="shareTitle"></dialog>
   <div class="toast-wrap" id="toasts" aria-live="polite"></div>
 
-  <script src="js/config.js?v=202612051310"></script>
-  <script src="js/api.js?v=202612051310"></script>
-  <script src="js/ui.js?v=202612051310"></script>
-  <script src="js/eggs.js?v=202612051310"></script>
-  <script src="js/app.js?v=202612051310"></script>
+  <script src="js/config.js?v=202612061000"></script>
+  <script src="js/api.js?v=202612061000"></script>
+  <script src="js/ui.js?v=202612061000"></script>
+  <script src="js/eggs.js?v=202612061000"></script>
+  <script src="js/app.js?v=202612061000"></script>
 </body>
 </html>

@@ -17,7 +17,9 @@
   document.querySelectorAll('[data-date-field]').forEach(initDateField);
   fillLocations($('#location'));
   fillLocations($('#fLocation'), 'Any location');
-  $('#airlineList').innerHTML = AIRLINES.map((a) => `<option value="${esc(a)}">`).join('');
+  const airlineOptions = ['<option value="" disabled selected>Choose an airline…</option>']
+    .concat(AIRLINES.map((a) => `<option>${esc(a)}</option>`)).join('');
+  document.querySelectorAll('[data-airline]').forEach((sel) => { sel.innerHTML = airlineOptions; });
 
   // ---------- form ----------
   // Direction is a pair of checkboxes; each checked direction shows its own trip section
@@ -60,7 +62,7 @@
     if (!date) return [null, `Please enter the ${label} date as MM/DD/YYYY.`, dateEl];
     if (date < todayIso()) return [null, `The ${label} date is in the past.`, dateEl];
     if (!trip.time) return [null, `Please enter the ${label} time.`, tripField(d, 'time')];
-    if (!trip.airline) return [null, `Please enter the ${label} airline.`, tripField(d, 'airline')];
+    if (!trip.airline) return [null, `Please choose the ${label} airline.`, tripField(d, 'airline')];
     return [trip, null, null];
   }
 
@@ -97,7 +99,12 @@
     if (airport) airport.checked = true;
     tripField(r.direction, 'date').value = isoToMDY(r.date);
     tripField(r.direction, 'time').value = r.time;
-    tripField(r.direction, 'airline').value = r.airline;
+    const airline = tripField(r.direction, 'airline');
+    // Rides posted when this was a text box may name an airline that isn't in the list.
+    if (r.airline && ![...airline.options].some((o) => o.value === r.airline)) {
+      airline.add(new Option(r.airline, r.airline), airline.options[airline.options.length - 1]);
+    }
+    airline.value = r.airline;
     const win = windowOf(r);
     tripField(r.direction, 'matchBefore').value = String(win.before);
     tripField(r.direction, 'matchAfter').value = String(win.after);
