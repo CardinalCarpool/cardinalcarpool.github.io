@@ -188,6 +188,7 @@
         const what = saved.length === 2 ? 'Both rides added!' : 'Ride added!';
         toast(`${what} Check Your matches at the top. You can edit ${saved.length === 2 ? 'them' : 'it'} any time from this browser.`);
       }
+      saveProfile(saved[0]);
       stopEdit();
       if (window.Eggs) window.Eggs.onRidePosted(saved[0]);
       await load();
@@ -542,12 +543,29 @@
     }
   }
 
-  // Pre-fill name/contact from the last ride this browser posted.
-  const last = Object.values(myRides.all()).pop();
-  if (last && last.ride) {
-    form.firstName.value = last.ride.firstName || '';
-    form.email.value = last.ride.email || '';
-    form.phone.value = last.ride.phone || '';
+  // Name/email/phone from your last post, kept on this device even after the ride itself is
+  // gone (past, removed, or deleted by an admin), so the form is filled in when you come back.
+  const PROFILE_KEY = 'cc_profile';
+  function saveProfile(r) {
+    if (!r) return;
+    const p = { firstName: r.firstName || '', email: r.email || '', phone: r.phone || '' };
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch (e) { /* storage unavailable */ }
+  }
+  function loadProfile() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
+      if (p) return p;
+    } catch (e) { /* fall through */ }
+    // Posted before this existed: start from the last ride still saved here.
+    const last = Object.values(myRides.all()).pop();
+    if (last && last.ride) { saveProfile(last.ride); return last.ride; }
+    return null;
+  }
+  const profile = loadProfile();
+  if (profile) {
+    form.firstName.value = profile.firstName || '';
+    form.email.value = profile.email || '';
+    form.phone.value = profile.phone || '';
   }
 
   syncNotify();
