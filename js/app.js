@@ -568,9 +568,35 @@
     form.phone.value = profile.phone || '';
   }
 
+  // ---------- first-visit welcome ----------
+  // Shown once per device. People who already posted from this browser count as returning.
+  const WELCOME_KEY = 'cc_welcomed';
+  function maybeWelcome() {
+    try {
+      if (localStorage.getItem(WELCOME_KEY) || profile || Object.keys(myRides.all()).length) return;
+      localStorage.setItem(WELCOME_KEY, '1');
+    } catch (e) { return; } // no storage: it would show on every visit, so skip it
+    const dlg = $('#shareDialog');
+    if (dlg.open) return;
+    dlg.innerHTML = `
+      <div class="dialog-body welcome" style="position:relative">
+        <button class="btn btn-ghost btn-sm dialog-close" type="button" aria-label="Close" data-close>✕</button>
+        <div class="welcome-emoji" aria-hidden="true">🚗</div>
+        <h2 id="shareTitle">Thanks for using Cardinal Carpool!</h2>
+        <p class="sub">Share the site to increase your chances of getting a ride.</p>
+        <button class="btn btn-primary btn-block" type="button" id="welcomeShare">Share the site</button>
+        <button class="btn btn-ghost btn-block" type="button" data-close style="margin-top:8px">Maybe later</button>
+      </div>`;
+    dlg.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => dlg.close(); });
+    dlg.querySelector('#welcomeShare').onclick = () => { dlg.close(); window.UI.openShare(); };
+    dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+    dlg.showModal();
+  }
+
   syncNotify();
   syncDirections();
   syncRange();
   load();
+  setTimeout(maybeWelcome, 1200);
   setInterval(() => { if (!document.hidden && !editingId) load(); }, 60000);
 })();
