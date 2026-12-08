@@ -2,11 +2,11 @@
 (function () {
   const AIRPORTS = ['SFO', 'SJC', 'OAK'];
   const LOCATIONS = [
-    'Branner', 'EV', 'FloMo', 'GovCo', 'Lagunita', 'Lower Row', 'Rains', 'Stern', 'Toyon', 'Upper Row', 'Wilbur',
+    'Branner', 'Casper', 'EV', 'FloMo', 'GovCo', 'Lagunita', 'Lower Row', 'Munger', 'Rains', 'Stern', 'Toyon', 'Upper Row', 'Wilbur',
   ]; // "Other" is appended in the UI
   const AIRLINES = [
     'Alaska', 'American', 'Delta', 'Frontier', 'Hawaiian', 'JetBlue', 'Southwest', 'United',
-    'Air Canada', 'Air France', 'British Airways', 'Emirates', 'Japan Airlines', 'Lufthansa', 'Qantas',
+    'Air Canada', 'Air France', 'British Airways', 'Emirates', 'Japan Airlines', 'Korean Air', 'Qantas',
     'Other',
   ];
   // Match window: rides from `before` minutes earlier to `after` minutes later than yours.
