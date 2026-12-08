@@ -2,7 +2,7 @@
 (function () {
   const AIRPORTS = ['SFO', 'SJC', 'OAK'];
   const LOCATIONS = [
-    'Branner', 'EV', 'FloMo', 'GovCo', 'Lagunita', 'Lower Row', 'Stern', 'Toyon', 'Upper Row', 'Wilbur',
+    'Branner', 'EV', 'FloMo', 'GovCo', 'Lagunita', 'Lower Row', 'Rains', 'Stern', 'Toyon', 'Upper Row', 'Wilbur',
   ]; // "Other" is appended in the UI
   const AIRLINES = [
     'Alaska', 'American', 'Delta', 'Frontier', 'Hawaiian', 'JetBlue', 'Southwest', 'United',

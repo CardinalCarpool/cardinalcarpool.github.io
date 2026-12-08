@@ -22,7 +22,7 @@ const SHUTTLE_STATUSES = ['', 'low', 'soldout'];
 const AIRPORTS = ['SFO', 'SJC', 'OAK'];
 const DIRECTIONS = ['to', 'from']; // to = leaving Stanford for the airport, from = returning to Stanford
 const LOCATIONS = [
-  'Branner', 'EV', 'FloMo', 'GovCo', 'Lagunita', 'Lower Row', 'Stern', 'Toyon', 'Upper Row', 'Wilbur', 'Other',
+  'Branner', 'EV', 'FloMo', 'GovCo', 'Lagunita', 'Lower Row', 'Rains', 'Stern', 'Toyon', 'Upper Row', 'Wilbur', 'Other',
 ];
 // Each rider's flexibility: how much earlier / later than their time they could leave.
 // Two rides match when those ranges overlap. Defaults differ for departures and returns.
