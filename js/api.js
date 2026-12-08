@@ -162,6 +162,7 @@
     switch (payload.action) {
       case 'list': // like the real backend: contacts left out, only whether they exist
         return {
+          season: localStorage.getItem('cc_demo_season') || 'holiday',
           rides: rides.filter((r) => minutesOf(r) >= nowMinutes() - 60).map((r) => {
             const { email, phone, ...pub } = strip(r);
             return Object.assign(pub, email ? { hasEmail: true } : {}, phone ? { hasPhone: true } : {});
@@ -199,7 +200,12 @@
         return {};
       case 'adminList':
         await admin();
-        return { rides: rides.map(strip) };
+        return { rides: rides.map(strip), season: localStorage.getItem('cc_demo_season') || 'holiday' };
+      case 'adminSetSeason':
+        await admin();
+        if (!['holiday', 'default'].includes(payload.season)) throw new Error('Please choose a valid theme.');
+        localStorage.setItem('cc_demo_season', payload.season);
+        return { season: payload.season };
       case 'adminAddShuttle': {
         await admin();
         const s = payload.shuttle;

@@ -399,6 +399,56 @@ tr.past td { opacity: 0.5; }
 @keyframes shake { 25% { transform: translateX(-8px); } 50% { transform: translateX(8px); } 75% { transform: translateX(-4px); } }
 .flip { transition: transform 1s; transform: rotate(180deg); }
 
+/* ---------- holiday theme (admin dashboard: Site settings) ---------- */
+[data-season='holiday'] .site-header {
+  background:
+    radial-gradient(1px 1px at 12% 30%, rgba(255,255,255,.7), transparent 60%),
+    radial-gradient(1px 1px at 37% 55%, rgba(255,255,255,.55), transparent 60%),
+    radial-gradient(1.5px 1.5px at 64% 22%, rgba(255,255,255,.6), transparent 60%),
+    radial-gradient(1px 1px at 86% 48%, rgba(255,255,255,.5), transparent 60%),
+    linear-gradient(180deg, #5c0a0a 0%, var(--stanford-cardinal) 75%);
+  padding-top: 46px;
+}
+/* snow resting on the curved edge under the header */
+[data-season='holiday'] .site-header::after { box-shadow: 0 -8px 0 #fbfdff, 0 -11px 6px rgba(255,255,255,.35); }
+.holiday-lights {
+  position: absolute; top: 0; left: 0; right: 0; height: 34px; z-index: 1; pointer-events: none;
+  display: flex; justify-content: space-around; padding: 0 6px;
+}
+.holiday-lights::before { /* the wire */
+  content: ''; position: absolute; left: 0; right: 0; top: 7px; height: 12px;
+  background: radial-gradient(ellipse 22px 10px at 50% 0, transparent 9px, rgba(20,8,8,.55) 10px, transparent 11.5px) 0 0 / 42px 12px repeat-x;
+}
+.holiday-lights i {
+  position: relative; display: block; width: 9px; height: 14px; margin-top: 12px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: var(--bulb); color: var(--bulb);
+  box-shadow: 0 3px 12px 2px var(--bulb);
+  animation: twinkle 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.37s);
+}
+.holiday-lights i:nth-child(even) { margin-top: 15px; }
+.holiday-lights i::before { /* socket */
+  content: ''; position: absolute; left: 1.5px; top: -4px; width: 6px; height: 5px; border-radius: 2px; background: #2a2420;
+}
+.holiday-lights i:nth-child(5n+1) { --bulb: #ff4d4d; }
+.holiday-lights i:nth-child(5n+2) { --bulb: #4ee07a; }
+.holiday-lights i:nth-child(5n+3) { --bulb: #ffd23f; }
+.holiday-lights i:nth-child(5n+4) { --bulb: #5cc8ff; }
+.holiday-lights i:nth-child(5n+5) { --bulb: #ffffff; }
+@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; box-shadow: 0 3px 5px 0 var(--bulb); } }
+.snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
+/* settings switch in the admin dashboard */
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.switch { position: relative; width: 46px; height: 26px; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--border); transition: background .2s; }
+.switch span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
+.switch input:checked + span { background: var(--stanford-palo-alto); }
+.switch input:checked + span::after { transform: translateX(20px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch input:disabled { cursor: wait; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

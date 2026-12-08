@@ -525,6 +525,7 @@
     try {
       const res = await call({ action: 'list' });
       rides = res.rides || [];
+      if (res.season && window.Season) window.Season.set(res.season);
       showingCached = false;
       writeCache(rides);
       // forget local edit keys for rides that are gone (removed by an admin or long past)

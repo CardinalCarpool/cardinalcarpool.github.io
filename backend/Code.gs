@@ -52,7 +52,7 @@ function handle_(req) {
   try {
     if (req.action === 'list') {
       // Pre-serialized (and usually cached) so big lists don't get parsed and re-stringified.
-      return ContentService.createTextOutput('{"ok":true,"rides":' + listJson_() + '}')
+      return ContentService.createTextOutput('{"ok":true,"season":' + JSON.stringify(season_()) + ',"rides":' + listJson_() + '}')
         .setMimeType(ContentService.MimeType.JSON);
     }
     return json_(Object.assign({ ok: true }, route_(req)));
@@ -84,7 +84,10 @@ function route_(req) {
       return {};
     case 'adminList':
       requireAdmin_(req.password);
-      return { rides: readRides_().map(publicRide_), unsubscribed: unsubscribedList_() };
+      return { rides: readRides_().map(publicRide_), unsubscribed: unsubscribedList_(), season: season_() };
+    case 'adminSetSeason':
+      requireAdmin_(req.password);
+      return { season: setSeason_(req.season) };
     case 'adminAddShuttle': {
       requireAdmin_(req.password);
       const res = withLock_(() => addShuttle_(req.shuttle));
@@ -163,6 +166,22 @@ function compactRide_(r) {
     if (out[k] === '' || out[k] == null || k === 'createdAt') delete out[k];
   });
   return out;
+}
+
+// ---------- Site theme ----------
+// "holiday" (string lights + snow) or "default". Stored in Script Properties as SITE_SEASON and
+// switched from the admin dashboard; every visitor gets it with the ride list.
+const SEASONS = ['holiday', 'default'];
+
+function season_() {
+  const v = PropertiesService.getScriptProperties().getProperty('SITE_SEASON');
+  return SEASONS.indexOf(v) >= 0 ? v : 'holiday';
+}
+
+function setSeason_(v) {
+  const season = oneOf_(v, SEASONS, 'theme');
+  PropertiesService.getScriptProperties().setProperty('SITE_SEASON', season);
+  return season;
 }
 
 // ---------- Contact lookups ("Show contact" button) ----------

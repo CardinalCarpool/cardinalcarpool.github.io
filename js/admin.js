@@ -94,8 +94,27 @@
     const res = await admin('adminList');
     rides = res.rides || [];
     unsubscribed = new Set((res.unsubscribed || []).map((e) => e.toLowerCase()));
+    if (res.season && window.Season) window.Season.set(res.season);
+    $('#seasonToggle').checked = (window.Season ? window.Season.get() : 'holiday') === 'holiday';
     render();
   }
+
+  // ---------- site settings ----------
+  $('#seasonToggle').addEventListener('change', async (e) => {
+    const box = e.target;
+    const season = box.checked ? 'holiday' : 'default';
+    box.disabled = true;
+    try {
+      const res = await admin('adminSetSeason', { season });
+      if (window.Season) window.Season.set(res.season);
+      toast(res.season === 'holiday' ? 'Holiday theme is on for everyone.' : 'Holiday theme is off.');
+    } catch (ex) {
+      box.checked = !box.checked;
+      toast(ex.message, true);
+    } finally {
+      box.disabled = false;
+    }
+  });
 
   function render() {
     const cutoff = nowMinutes() - 60;
