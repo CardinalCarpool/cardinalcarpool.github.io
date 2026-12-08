@@ -169,7 +169,7 @@ function compactRide_(r) {
 }
 
 // ---------- Site theme ----------
-// "holiday" (string lights + snow) or "default". Stored in Script Properties as SITE_SEASON and
+// "holiday" (string lights) or "default". Stored in Script Properties as SITE_SEASON and
 // switched from the admin dashboard; every visitor gets it with the ride list.
 const SEASONS = ['holiday', 'default'];
 

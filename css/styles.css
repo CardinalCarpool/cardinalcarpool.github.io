@@ -409,8 +409,6 @@ tr.past td { opacity: 0.5; }
     linear-gradient(180deg, #5c0a0a 0%, var(--stanford-cardinal) 75%);
   padding-top: 46px;
 }
-/* snow resting on the curved edge under the header */
-[data-season='holiday'] .site-header::after { box-shadow: 0 -8px 0 #fbfdff, 0 -11px 6px rgba(255,255,255,.35); }
 .holiday-lights {
   position: absolute; top: 0; left: 0; right: 0; height: 34px; z-index: 1; pointer-events: none;
   display: flex; justify-content: space-around; padding: 0 6px;
@@ -437,7 +435,6 @@ tr.past td { opacity: 0.5; }
 .holiday-lights i:nth-child(5n+4) { --bulb: #5cc8ff; }
 .holiday-lights i:nth-child(5n+5) { --bulb: #ffffff; }
 @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; box-shadow: 0 3px 5px 0 var(--bulb); } }
-.snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
 /* settings switch in the admin dashboard */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .switch { position: relative; width: 46px; height: 26px; flex: none; }
