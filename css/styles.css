@@ -423,6 +423,7 @@ tr.past td { opacity: 0.5; }
   background: var(--bulb); color: var(--bulb);
   box-shadow: 0 3px 12px 2px var(--bulb);
   animation: twinkle 2.4s ease-in-out infinite;
+  will-change: opacity;
   animation-delay: calc(var(--i) * -0.37s);
 }
 .holiday-lights i:nth-child(even) { margin-top: 15px; }
@@ -434,7 +435,8 @@ tr.past td { opacity: 0.5; }
 .holiday-lights i:nth-child(5n+3) { --bulb: #ffd23f; }
 .holiday-lights i:nth-child(5n+4) { --bulb: #5cc8ff; }
 .holiday-lights i:nth-child(5n+5) { --bulb: #ffffff; }
-@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; box-shadow: 0 3px 5px 0 var(--bulb); } }
+/* opacity only: phones run it without repainting, so the lights are already drawn when you scroll back up */
+@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 /* settings switch in the admin dashboard */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .switch { position: relative; width: 46px; height: 26px; flex: none; }
