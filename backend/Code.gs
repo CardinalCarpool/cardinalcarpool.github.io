@@ -623,15 +623,18 @@ function notifyMatches_(ride) {
     const onDigest = (r) => !!matched[r.email.toLowerCase()];
     const outbox = []; // [message, email to mark as matched or '']
     const queue = [];
+    // A shuttle alone doesn't trigger an email at posting (new shuttles are announced separately, right away);
+    // it's included in the rider's first carpool-match email instead.
     if (wantsEmail_(me, unsub)) {
       if (onDigest(me)) matches.forEach((m) => queue.push([me.email, me.id, m.ride.id]));
-      else outbox.push([matchEmailForPoster_(me, matches), matches.some((m) => m.ride.type === 'rider') ? me.email : '']);
+      else if (matches.some((m) => m.ride.type === 'rider')) outbox.push([matchEmailForPoster_(me, matches), me.email]);
     }
+    const shuttlesFor = (r) => matchesOf_(r, all).filter((m) => m.ride.type === 'shuttle').map((m) => m.ride);
     matches
-      .filter((m) => wantsEmail_(m.ride, unsub))
+      .filter((m) => m.ride.type === 'rider' && wantsEmail_(m.ride, unsub))
       .forEach((m) => {
         if (onDigest(m.ride)) queue.push([m.ride.email, m.ride.id, me.id]);
-        else outbox.push([matchEmailForExisting_(m.ride, me, m.overlap), m.ride.email]); // `me` is a rider
+        else outbox.push([matchEmailForExisting_(m.ride, me, m.overlap, shuttlesFor(m.ride)), m.ride.email]); // `me` is a rider
       });
     const nowMatched = [];
     outbox.slice(0, MAX_EMAILS_PER_POST).forEach(([msg, mark]) => {
@@ -645,9 +648,10 @@ function notifyMatches_(ride) {
 }
 
 // ---------- Daily digest ----------
-// A rider's first email that includes a match with another rider (shuttles don't count) goes out right
-// away. After that, new matches for that email address are queued and sent together once a day by
-// sendDailyDigest() (a daily trigger it sets up on first use). New-shuttle announcements are unaffected.
+// Posting a ride that only lines up with a shuttle sends nothing. A rider's first email comes with their
+// first match with another rider (and lists any shuttles that fit too). After that, new matches for that
+// email address are queued and sent together once a day by sendDailyDigest() (a daily trigger it sets up
+// on first use). New-shuttle announcements (announceNewShuttles) still go out right away to everyone.
 const MATCHED_SHEET = 'Matched'; // emails that have had their first rider match (and so get the digest)
 const DIGEST_SHEET = 'Digest queue'; // email | their ride id | matching ride id | queued at
 const DIGEST_HOUR = 9; // Pacific time
@@ -955,7 +959,12 @@ function matchEmailCatchUp_(me, matches) {
   return email;
 }
 
-function matchEmailForExisting_(them, me, overlap) {
+/** `shuttles` (optional): SSS shuttles that also fit their trip, listed after the new match. */
+function matchEmailForExisting_(them, me, overlap, shuttles) {
+  const extra = (shuttles || []).length
+    ? [{ text: (shuttles.length === 1 ? 'A $5 SSS shuttle also fits' : 'These $5 SSS shuttles also fit') + ' your trip:', contacts: [] }]
+      .concat(shuttles.map(shuttleLine_))
+    : [];
   return {
     to: them,
     subject: 'New carpool match for your ' + them.airport + ' trip on ' + niceDate_(them),
@@ -964,7 +973,7 @@ function matchEmailForExisting_(them, me, overlap) {
     lines: [
       { text: 'A time that works for both of you: ' + rangeText_(overlap), contacts: [] },
       { text: 'Reach ' + me.firstName + ':', contacts: contactsOf_(me, them, overlap) },
-    ],
+    ].concat(extra),
   };
 }
 
