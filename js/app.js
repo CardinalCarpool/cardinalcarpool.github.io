@@ -299,7 +299,6 @@
       r.type === 'shuttle' && r.status === 'low' ? '<span class="badge badge-low">Few seats left</span>' : '',
       r.type === 'shuttle' && r.status === 'soldout' ? '<span class="badge badge-soldout">Sold out</span>' : '',
       mine ? '<span class="badge badge-mine">Your ride</span>' : '',
-      r.source === 'whatsapp' ? '<span class="badge badge-wa" title="Posted in the WhatsApp group">From WhatsApp</span>' : '',
       matchesMine ? '<span class="badge badge-match">Matches your trip</span>' : '',
     ].join('');
 
