@@ -421,11 +421,11 @@ tr.past td { opacity: 0.5; }
 }
 .holiday-lights {
   position: absolute; top: 0; left: 0; right: 0; height: 34px; z-index: 1; pointer-events: none;
-  display: flex; justify-content: space-around; padding: 0 6px;
+  display: flex; justify-content: space-around; /* no padding: bulb k sits at the middle of slot k */
 }
-.holiday-lights::before { /* the wire */
-  content: ''; position: absolute; left: 0; right: 0; top: 7px; height: 12px;
-  background: radial-gradient(ellipse 22px 10px at 50% 0, transparent 9px, rgba(20,8,8,.55) 10px, transparent 11.5px) 0 0 / 42px 12px repeat-x;
+.holiday-lights::before { /* the wire: one unbroken swag per slot, dipping to each bulb's socket */
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 12px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 12' preserveAspectRatio='none'%3E%3Cpath d='M0 1Q50 19 100 1' fill='none' stroke='%23140808' stroke-opacity='.7' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / calc(100% / var(--n, 30)) 12px repeat-x;
 }
 .holiday-lights i {
   position: relative; display: block; width: 9px; height: 14px; margin-top: 12px;
@@ -436,7 +436,6 @@ tr.past td { opacity: 0.5; }
   will-change: opacity;
   animation-delay: calc(var(--i) * -0.37s);
 }
-.holiday-lights i:nth-child(even) { margin-top: 15px; }
 .holiday-lights i::before { /* socket */
   content: ''; position: absolute; left: 1.5px; top: -4px; width: 6px; height: 5px; border-radius: 2px; background: #2a2420;
 }

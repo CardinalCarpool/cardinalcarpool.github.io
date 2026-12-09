@@ -28,6 +28,7 @@
       lights.className = 'holiday-lights';
       lights.setAttribute('aria-hidden', 'true');
       const n = Math.max(12, Math.min(40, Math.round(window.innerWidth / 42)));
+      lights.style.setProperty('--n', n); // the wire repeats once per bulb
       lights.innerHTML = Array.from({ length: n }, (_, i) => `<i style="--i:${i}"></i>`).join('');
       header.prepend(lights);
     } else if (!on && lights) {
