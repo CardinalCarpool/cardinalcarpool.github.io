@@ -651,6 +651,34 @@
     form.phone.value = profile.phone || '';
   }
 
+  // ---------- "Post my return ride" link from the reminder email ----------
+  // #return&name=..&email=..&phone=..&airport=..&loc=..&locOther=..  The details sit after "#",
+  // so they never reach a server, and they're cleared from the address bar right away.
+  (function prefillFromLink() {
+    if (!/^#return(&|$)/.test(location.hash)) return;
+    const q = new URLSearchParams(location.hash.slice('#return'.length + 1));
+    history.replaceState(null, '', location.pathname + location.search);
+    if (q.get('name')) form.firstName.value = q.get('name').slice(0, 40);
+    if (q.get('email')) form.email.value = q.get('email').slice(0, 120);
+    if (q.get('phone')) form.phone.value = q.get('phone').slice(0, 30);
+    DIRS.forEach((d) => { dirBox(d).checked = d === 'from'; });
+    const airport = form.querySelector(`input[name="from_airport"][value="${CSS.escape(q.get('airport') || '')}"]`);
+    if (airport) airport.checked = true;
+    const loc = q.get('loc');
+    if (loc && [...form.location.options].some((o) => o.value === loc)) {
+      form.location.value = loc;
+      $('#otherField').hidden = loc !== 'Other';
+      if (loc === 'Other') form.locationOther.value = (q.get('locOther') || '').slice(0, 80);
+    }
+    syncNotify();
+    syncDirections();
+    try { localStorage.setItem('cc_welcomed', '1'); } catch (e) { /* storage unavailable */ } // skip the welcome popup
+    setTimeout(() => {
+      $('#postCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      tripField('from', 'date').focus({ preventScroll: true });
+    }, 300);
+  })();
+
   // ---------- first-visit welcome ----------
   // Shown once per device. People who already posted from this browser count as returning.
   const WELCOME_KEY = 'cc_welcomed';

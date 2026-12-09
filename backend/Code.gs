@@ -855,7 +855,16 @@ function remindedSet_() {
   return set;
 }
 
+/** Site link that opens the form filled in for their return: same name, contact, airport and dorm. */
+function returnLink_(r) {
+  const enc = encodeURIComponent;
+  // After "#" so the details never reach a server; the site clears them from the address bar.
+  return SITE_URL + '#return&name=' + enc(r.firstName || '') + '&email=' + enc(r.email || '') + '&phone=' + enc(r.phone || '') +
+    '&airport=' + enc(r.airport || '') + '&loc=' + enc(r.location || '') + (r.locationOther ? '&locOther=' + enc(r.locationOther) : '');
+}
+
 function returnReminderEmail_(r) {
+  const link = returnLink_(r);
   return {
     to: r,
     subject: 'Thanks for using Cardinal Carpool! Post your return ride',
@@ -864,7 +873,7 @@ function returnReminderEmail_(r) {
     lines: [
       { text: 'Heading back to Stanford after break? Post your return trip and we\'ll email you when someone ' +
           'landing around the same time can split a ride back to campus. It takes a minute:',
-        contacts: [{ label: 'Post your return ride', text: SITE_URL, href: SITE_URL, button: 'Post my return ride' }] },
+        contacts: [{ label: 'Post your return ride', text: link, href: link, button: 'Post my return ride' }] },
     ],
     outro: 'Thanks again, and safe travels!',
     footer: 'You got this because you posted a ride on Cardinal Carpool.',
