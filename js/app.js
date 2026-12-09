@@ -88,6 +88,12 @@
     if (shared.location === 'Other' && !shared.locationOther) return [null, 'Please say where for "Other".', form.locationOther];
     if (!shared.firstName) return [null, 'Please enter your first name.', form.firstName];
     if (!shared.email && !shared.phone) return [null, 'Please add an email or phone number.', form.email];
+    // Likely typo (stanford.com, standford.edu, stanford,edu, gmial.com…): stop once and ask. Submitting again keeps it.
+    if (shared.email && emailFix(shared.email) && shared.email !== emailKept) {
+      emailKept = shared.email;
+      showEmailFix();
+      return [null, `Did you mean ${emailFix(shared.email)}? Tap the suggestion to fix it, or submit again to keep yours.`, form.email];
+    }
     if (shared.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shared.email)) return [null, 'That email looks off.', form.email];
     if (shared.phone && !/^[0-9+().\-\s]{7,30}$/.test(shared.phone)) return [null, 'That phone number looks off.', form.phone];
     return [trips.map((t) => Object.assign({}, t, shared)), null, null];
@@ -124,6 +130,67 @@
     form.notify.disabled = !form.email.value.trim();
   }
   form.email.addEventListener('input', syncNotify);
+
+  // ---------- email typo check ----------
+  const EMAIL_DOMAINS = ['stanford.edu', 'gmail.com', 'yahoo.com', 'icloud.com', 'outlook.com', 'hotmail.com'];
+  // Real Stanford-affiliated domains that aren't stanford.edu
+  const STANFORD_OTHER = ['stanfordhealthcare.org', 'stanfordchildrens.org', 'stanfordalumni.org', 'stanforddaily.com'];
+  let emailKept = ''; // an address the rider chose to keep despite the suggestion
+
+  // Typos between two strings; a swapped pair of letters ("stanfrod") counts as one.
+  function editDistance(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i].concat(Array(b.length).fill(0)));
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+    return d[a.length][b.length];
+  }
+
+  // Does this look like a misspelling of "stanford"? standford, stanfrod, stnford, stamford,
+  // sanford, standfrod, stanfordd, stanforduniversity… (subdomains like cs.stanford.edu are fine)
+  function looksStanford(domain) {
+    if (STANFORD_OTHER.includes(domain)) return false;
+    const letters = domain.replace(/[^a-z]/g, '');
+    // Compare the start of the domain (7-10 letters) so trailing junk like "edu"/"com" doesn't matter.
+    for (let n = 6; n <= Math.min(10, letters.length); n++) {
+      if (editDistance(letters.slice(0, n), 'stanford') <= 2) return true;
+    }
+    return false;
+  }
+
+  // The corrected address, or '' when the email looks fine.
+  function emailFix(email) {
+    const at = email.lastIndexOf('@');
+    if (at < 1) return '';
+    const local = email.slice(0, at).trim();
+    const domain = email.slice(at + 1).trim().toLowerCase();
+    if (!domain || EMAIL_DOMAINS.includes(domain) || /\.stanford\.edu$/.test(domain)) return '';
+    if (looksStanford(domain)) return `${local}@stanford.edu`;
+    const flat = domain.replace(/[^a-z.]/g, '.');
+    const near = EMAIL_DOMAINS.find((d) => d !== 'stanford.edu' && editDistance(flat, d) <= 2);
+    return near ? `${local}@${near}` : '';
+  }
+
+  const suggestEl = $('#emailSuggest');
+  function showEmailFix() {
+    const fix = emailFix(form.email.value.trim());
+    suggestEl.hidden = !fix;
+    if (fix) suggestEl.innerHTML = `Did you mean <button type="button" class="link-btn" data-email-fix>${esc(fix)}</button>?`;
+  }
+  form.email.addEventListener('blur', showEmailFix);
+  form.email.addEventListener('input', () => { if (!suggestEl.hidden) showEmailFix(); });
+  suggestEl.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-email-fix]')) return;
+    form.email.value = emailFix(form.email.value.trim());
+    suggestEl.hidden = true;
+    form.email.setAttribute('aria-invalid', 'false');
+    if (/email/i.test($('#formError').textContent)) $('#formError').textContent = '';
+  });
 
   function startEdit(id) {
     const mine = myRides.get(id);
