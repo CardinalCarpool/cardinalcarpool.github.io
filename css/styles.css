@@ -326,6 +326,9 @@ input[aria-invalid='true'] { border-color: var(--accent); }
 .ride.soldout { background: var(--surface); border-color: var(--border); }
 .ride.soldout .ride-time, .ride.soldout .ride-meta { opacity: 0.65; }
 .ride.soldout .btn:disabled { cursor: default; }
+/* Sold-out shuttles keep the stops list to one line so the card stays short. */
+.ride.soldout .ride-main { min-width: 0; }
+.ride.soldout .ride-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 select.status-pick { display: block; width: auto; min-height: 32px; margin-top: 6px; padding: 4px 8px; font-size: 0.85rem; }
 
 .empty { text-align: center; padding: 40px 16px; color: var(--muted); }

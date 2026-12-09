@@ -304,9 +304,13 @@
 
     let actions = '';
     if (r.type === 'shuttle') {
+      const hasUrl = r.orderUrl && /^https:\/\//.test(r.orderUrl);
       if (r.status === 'soldout') {
-        actions = '<button class="btn btn-ghost btn-sm" type="button" disabled>Sold out</button>';
-      } else if (r.orderUrl && /^https:\/\//.test(r.orderUrl)) {
+        // Seats can open up when someone cancels, so still link to the order form.
+        actions = hasUrl
+          ? `<a class="btn btn-ghost btn-sm" href="${esc(r.orderUrl)}" target="_blank" rel="noopener" title="Sold out. Someone may have cancelled.">Check for cancellations →</a>`
+          : '<button class="btn btn-ghost btn-sm" type="button" disabled>Sold out</button>';
+      } else if (hasUrl) {
         actions = `<a class="btn btn-primary btn-sm" href="${esc(r.orderUrl)}" target="_blank" rel="noopener">Reserve a seat →</a>`;
       }
     } else if (mine) {
