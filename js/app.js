@@ -299,6 +299,7 @@
       r.type === 'shuttle' && r.status === 'low' ? '<span class="badge badge-low">Few seats left</span>' : '',
       r.type === 'shuttle' && r.status === 'soldout' ? '<span class="badge badge-soldout">Sold out</span>' : '',
       mine ? '<span class="badge badge-mine">Your ride</span>' : '',
+      r.source === 'whatsapp' ? '<span class="badge badge-wa" title="Posted in the WhatsApp group">From WhatsApp</span>' : '',
       matchesMine ? '<span class="badge badge-match">Matches your trip</span>' : '',
     ].join('');
 
@@ -320,7 +321,7 @@
         `<button class="btn btn-ghost btn-sm" type="button" data-contact="${how}" data-ride="${esc(r.id)}">${icon}${label}</button>`;
       if (c) {
         if (c.email) actions += btn('email', ICON.mail, 'Email');
-        if (c.phone) actions += btn('text', ICON.text, 'Text');
+        if (c.phone) actions += isUsPhone(c.phone) ? btn('text', ICON.text, 'Text') : btn('whatsapp', ICON.text, 'WhatsApp');
       } else if (r.hasEmail || r.hasPhone || r.email || r.phone) {
         actions = `<button class="btn btn-ghost btn-sm" type="button" data-show-contact="${esc(r.id)}">${ICON.user}Contact</button>`;
       }
@@ -328,7 +329,7 @@
 
     const sub = r.type === 'shuttle'
       ? `${route}${r.notes ? ` · ${esc(r.notes)}` : ''}`
-      : `${route} · ${esc(r.airline)}`;
+      : `${route}${r.airline ? ` · ${esc(r.airline)}` : ''}`;
 
     return `<article class="ride${r.type === 'shuttle' ? ' shuttle' : ''}${r.status === 'soldout' ? ' soldout' : ''}${r.type === 'shuttle' && r.status === 'low' ? ' low' : ''}${mine ? ' mine' : ''}" data-id="${esc(r.id)}">
       <div class="ride-time">${esc(fmtTime(r.time))}<small>${r.direction === 'to' ? 'To' : 'From'} ${esc(r.airport)}</small></div>
@@ -414,6 +415,14 @@
     }
   }
 
+  // US/Canada numbers (+1, or 10 digits) get Text; other countries get WhatsApp.
+  function isUsPhone(phone) {
+    const p = String(phone || '').trim();
+    const d = p.replace(/\D/g, '');
+    if (p.startsWith('+')) return d.startsWith('1');
+    return d.length === 10 || (d.length === 11 && d.startsWith('1'));
+  }
+
   function contactRider(r, how) {
     const c = contacts.get(r.id) || {};
     const where = r.direction === 'to' ? r.airport : 'Stanford';
@@ -421,7 +430,10 @@
     const digits = (c.phone || '').replace(/[^0-9+]/g, '');
     const href = how === 'email'
       ? `mailto:${c.email}?subject=${encodeURIComponent(`Carpool to ${where}?`)}&body=${encodeURIComponent(message)}`
-      : `sms:${digits}?&body=${encodeURIComponent(message)}`;
+      : how === 'whatsapp'
+        ? `https://wa.me/${digits.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`
+        : `sms:${digits}?&body=${encodeURIComponent(message)}`;
+    if (how === 'whatsapp') { window.open(href, '_blank', 'noopener'); return; } // WhatsApp's own page handles the rest
     const value = how === 'email' ? c.email : c.phone;
     window.UI.openWithFallback(href, { name: r.firstName, how, value, message });
   }

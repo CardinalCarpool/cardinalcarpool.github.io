@@ -201,6 +201,32 @@
       case 'adminList':
         await admin();
         return { rides: rides.map(strip), season: localStorage.getItem('cc_demo_season') || 'holiday' };
+      case 'adminImportRides': {
+        await admin();
+        const added = [];
+        const skipped = [];
+        (payload.rides || []).forEach((r, i) => {
+          try {
+            if (!r.firstName) throw new Error('Please enter your first name.');
+            if (!r.phone) throw new Error('Please add an email or phone number.');
+            if (!/^\d{2}:\d{2}$/.test(r.time || '')) throw new Error('Please enter a valid time.');
+            if (rides.some((x) => x.type === 'rider' && x.date === r.date && x.time === r.time && x.airport === r.airport && x.direction === r.direction && (x.phone || '').replace(/\D/g, '').slice(-10) === r.phone.replace(/\D/g, '').slice(-10))) {
+              skipped.push({ i, reason: 'Already listed' });
+              return;
+            }
+            const now = new Date().toISOString();
+            const ride = Object.assign(demoValidate({ ...r, email: '' }), {
+              id: uuid(), type: 'rider', editKey: '', createdAt: now, updatedAt: now, source: 'whatsapp', notify: false,
+            });
+            rides.push(ride);
+            added.push(strip(ride));
+          } catch (ex) {
+            skipped.push({ i, reason: ex.message });
+          }
+        });
+        demoWrite(rides);
+        return { added, skipped };
+      }
       case 'adminSetSeason':
         await admin();
         if (!['holiday', 'default'].includes(payload.season)) throw new Error('Please choose a valid theme.');

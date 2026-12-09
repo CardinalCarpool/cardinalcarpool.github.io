@@ -133,7 +133,7 @@
     $('#rideRows').innerHTML = list.map((r) => {
       const past = minutesOf(r) < cutoff;
       const trip = r.direction === 'to' ? `Stanford → ${r.airport}` : `${r.airport} → Stanford`;
-      const who = `${esc(r.firstName)}<div class="count">${esc(r.airline)}</div>`;
+      const who = `${esc(r.firstName)}<div class="count">${esc([r.airline, r.source === 'whatsapp' ? 'From WhatsApp' : ''].filter(Boolean).join(' · '))}</div>`;
       const contact = [r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : '', esc(r.phone || '')]
         .filter(Boolean).join('<br>');
       return `<tr class="${past ? 'past' : ''}">
@@ -385,4 +385,87 @@
   let saved = '';
   try { saved = sessionStorage.getItem(PW_KEY) || ''; } catch (e) { /* storage unavailable */ }
   if (saved) login(saved).catch(() => { try { sessionStorage.removeItem(PW_KEY); } catch (e) { /* ignore */ } });
+  // ---------- import from WhatsApp ----------
+  // Paste messages, review what was found (fix or untick anything), then add. Parsing is in whatsapp.js.
+  let drafts = [];
+  const LOC_OPTIONS = window.CC.LOCATIONS.concat(['Other']);
+
+  $('#waOpen').addEventListener('click', () => {
+    const panel = $('#waPanel');
+    panel.hidden = !panel.hidden;
+    $('#waOpen').textContent = panel.hidden ? 'Import from WhatsApp' : 'Close import';
+    if (!panel.hidden) $('#waText').focus();
+  });
+
+  $('#waFind').addEventListener('click', () => {
+    drafts = window.WhatsAppImport.parse($('#waText').value);
+    renderDrafts();
+  });
+
+  function renderDrafts() {
+    const ready = drafts.filter((d) => d.ok).length;
+    $('#waSummary').textContent = drafts.length
+      ? `Found ${drafts.length} ride${drafts.length === 1 ? '' : 's'}. ${ready} ready to add; the others need a fix (shown in orange) or can be unticked.`
+      : 'No rides found. Messages need an airport (SFO, SJC or OAK) to count as a ride.';
+    $('#waActions').hidden = !drafts.length;
+    $('#waList').innerHTML = drafts.map((d, i) => `
+      <div class="wa-item${d.ok ? '' : ' needs-fix'}" data-i="${i}">
+        <label class="wa-pick"><input type="checkbox" data-f="pick"${d.ok ? ' checked' : ''}> Add</label>
+        <blockquote class="wa-msg">${esc(d.message)}</blockquote>
+        ${d.warnings.length ? `<div class="wa-warn">${d.warnings.map(esc).join(' · ')}</div>` : ''}
+        <div class="wa-grid">
+          <label>Name<input data-f="firstName" value="${esc(d.firstName)}" maxlength="40" placeholder="First name"></label>
+          <label>Phone<input data-f="phone" value="${esc(d.phone)}" maxlength="30" placeholder="+1 650 555 0123"></label>
+          <label>Trip<select data-f="direction">${opt('to', 'To airport', d.direction)}${opt('from', 'To campus', d.direction)}</select></label>
+          <label>Airport<select data-f="airport">${['SFO', 'SJC', 'OAK'].map((a) => opt(a, a, d.airport)).join('')}</select></label>
+          <label>Date<input type="date" data-f="date" value="${esc(d.date)}"></label>
+          <label>Time<input type="time" data-f="time" value="${esc(d.time)}"></label>
+          <label>Dorm<select data-f="location">${LOC_OPTIONS.map((l) => opt(l, l, d.location)).join('')}</select></label>
+          <label${d.location === 'Other' ? '' : ' hidden'} data-other>Where<input data-f="locationOther" value="${esc(d.locationOther)}" maxlength="80"></label>
+        </div>
+      </div>`).join('');
+  }
+
+  // Edits in the preview go straight into the draft.
+  $('#waList').addEventListener('input', (e) => {
+    const item = e.target.closest('.wa-item');
+    const f = e.target.dataset.f;
+    if (!item || !f) return;
+    const d = drafts[item.dataset.i];
+    if (f === 'pick') return;
+    d[f] = e.target.value;
+    if (f === 'location') item.querySelector('[data-other]').hidden = d.location !== 'Other';
+    // Fixing the missing pieces makes it ready, and ticks it.
+    const ready = d.firstName.trim() && d.phone.trim() && d.time && d.date >= todayIso();
+    item.classList.toggle('needs-fix', !ready);
+    if (ready && !d.ok) item.querySelector('[data-f="pick"]').checked = true;
+    d.ok = !!ready;
+  });
+
+  $('#waAdd').addEventListener('click', async () => {
+    const picked = [...document.querySelectorAll('#waList .wa-item')]
+      .filter((el) => el.querySelector('[data-f="pick"]').checked)
+      .map((el) => drafts[el.dataset.i]);
+    if (!picked.length) return toast('Tick at least one ride to add.', true);
+    const btn = $('#waAdd');
+    btn.disabled = true;
+    try {
+      const res = await admin('adminImportRides', {
+        rides: picked.map(({ firstName, phone, direction, airport, date, time, location, locationOther, airline }) => (
+          { firstName: firstName.trim(), phone: phone.trim(), direction, airport, date, time, location, locationOther: location === 'Other' ? (locationOther || 'Campus') : '', airline })),
+      });
+      const problems = res.skipped.filter((x) => x.reason !== 'Already listed');
+      const dupes = res.skipped.length - problems.length;
+      toast(`Added ${res.added.length} ride${res.added.length === 1 ? '' : 's'}.` + (dupes ? ` ${dupes} already listed.` : ''));
+      // Keep only the rides that failed, with the reason, so they can be fixed and retried.
+      drafts = problems.map((x) => Object.assign({}, picked[x.i], { ok: false, warnings: [x.reason] }));
+      renderDrafts();
+      if (!drafts.length) { $('#waText').value = ''; $('#waSummary').textContent = `Done: ${res.added.length} added${dupes ? `, ${dupes} skipped (already listed)` : ''}.`; }
+      await refresh();
+    } catch (ex) {
+      toast(ex.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
 })();

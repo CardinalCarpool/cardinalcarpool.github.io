@@ -305,6 +305,7 @@ input[aria-invalid='true'] { border-color: var(--accent); }
 }
 .badge-shuttle { background: var(--cardinal); color: #fff; border-color: var(--cardinal); }
 .badge-mine { background: var(--gold-soft); color: var(--gold); border-color: transparent; }
+.badge-wa { background: var(--success-soft); color: var(--success); border-color: transparent; }
 .badge-match { background: var(--success-soft); color: var(--success); border-color: transparent; }
 .badge-low { background: var(--gold-soft); color: var(--gold); border-color: transparent; }
 .badge-soldout { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
@@ -398,6 +399,17 @@ tr.past td { opacity: 0.5; }
 .shake { animation: shake 0.5s; }
 @keyframes shake { 25% { transform: translateX(-8px); } 50% { transform: translateX(8px); } 75% { transform: translateX(-4px); } }
 .flip { transition: transform 1s; transform: rotate(180deg); }
+
+/* ---------- admin: WhatsApp import ---------- */
+.wa-list { display: grid; gap: 10px; margin-top: 10px; }
+.wa-item { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); }
+.wa-item.needs-fix { border-color: color-mix(in srgb, var(--stanford-poppy) 60%, var(--border)); background: var(--gold-soft); }
+.wa-pick { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; font-size: 0.9rem; }
+.wa-msg { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--border); color: var(--muted); font-size: 0.88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wa-warn { color: var(--gold); font-size: 0.82rem; font-weight: 600; margin-bottom: 6px; }
+.wa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+.wa-grid label { display: grid; gap: 2px; font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+.wa-grid input, .wa-grid select { min-height: 34px; padding: 4px 8px; font-size: 0.9rem; }
 
 /* ---------- holiday theme (admin dashboard: Site settings) ---------- */
 [data-season='holiday'] .site-header {

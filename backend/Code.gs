@@ -14,7 +14,7 @@ const SHEET_NAME = 'Rides';
 const HEADERS = [
   'id', 'createdAt', 'updatedAt', 'type', 'direction', 'date', 'time', 'airport', 'airline',
   'location', 'locationOther', 'firstName', 'email', 'phone', 'notes', 'orderUrl', 'editKey',
-  'matchBefore', 'matchAfter', 'status', 'notify',
+  'matchBefore', 'matchAfter', 'status', 'notify', 'source',
 ];
 const UNSUB_SHEET = 'Unsubscribed'; // one email per row; skipped by match emails and admin exports
 // Shuttle ticket status: '' (seats available), 'low' (few seats left), 'soldout'.
@@ -100,6 +100,12 @@ function route_(req) {
     case 'adminSetStatus':
       requireAdmin_(req.password);
       return withLock_(() => setShuttleStatus_(req.id, req.status));
+    case 'adminImportRides': {
+      requireAdmin_(req.password);
+      const res = withLock_(() => importRides_(req.rides));
+      res.added.forEach(notifyMatches_); // emails riders who already posted a matching trip
+      return res;
+    }
     case 'adminUpdateShuttle':
       requireAdmin_(req.password);
       return withLock_(() => updateShuttle_(req.id, req.shuttle));
@@ -337,7 +343,54 @@ function setShuttleStatus_(id, status) {
   return { ride: publicRide_(shuttle) };
 }
 
-function validateRide_(input) {
+// ---------- WhatsApp import (admin) ----------
+// Rides the admin copied out of a WhatsApp group chat. They have no edit key (only the admin can
+// delete them), never get match emails themselves (no email), and are marked source = 'whatsapp'.
+const MAX_IMPORT = 60;
+
+function importRides_(list) {
+  if (!Array.isArray(list) || !list.length) throw new Error('No rides to import.');
+  if (list.length > MAX_IMPORT) throw new Error('Import at most ' + MAX_IMPORT + ' rides at a time.');
+  const existing = readRides_().filter((r) => r.type === 'rider');
+  const key = (r) => [r.direction, r.date, r.time, r.airport, phoneKey_(r.phone) || String(r.firstName).toLowerCase()].join('|');
+  const seen = new Set(existing.map(key));
+  const added = [];
+  const skipped = [];
+  list.forEach((input, i) => {
+    try {
+      const ride = validateRide_(Object.assign({}, input, { email: '', notify: false }), { airlineOptional: true });
+      if (seen.has(key(ride))) { skipped.push({ i, reason: 'Already listed' }); return; }
+      seen.add(key(ride));
+      ride.id = Utilities.getUuid();
+      ride.createdAt = new Date().toISOString();
+      ride.updatedAt = ride.createdAt;
+      ride.type = 'rider';
+      ride.editKey = '';
+      ride.source = 'whatsapp';
+      appendRide_(ride);
+      added.push(publicRide_(ride));
+    } catch (err) {
+      skipped.push({ i, reason: String((err && err.message) || err) });
+    }
+  });
+  return { added, skipped };
+}
+
+/** Last 10 digits of a phone number, for spotting the same person twice. */
+function phoneKey_(phone) {
+  const d = String(phone || '').replace(/\D/g, '');
+  return d.length >= 7 ? d.slice(-10) : '';
+}
+
+/** True for US/Canada numbers (+1, or 10 digits with no country code). Others get WhatsApp links. */
+function isUsPhone_(phone) {
+  const p = String(phone || '').trim();
+  const d = p.replace(/\D/g, '');
+  if (p.charAt(0) === '+') return d.charAt(0) === '1';
+  return d.length === 10 || (d.length === 11 && d.charAt(0) === '1');
+}
+
+function validateRide_(input, opts) {
   const r = input || {};
   const email = text_(r.email, 120, false).toLowerCase();
   const phone = text_(r.phone, 30, false);
@@ -351,7 +404,7 @@ function validateRide_(input) {
     date: validDate_(r.date),
     time: validTime_(r.time),
     airport: oneOf_(r.airport, AIRPORTS, 'airport'),
-    airline: text_(r.airline, 60, true, 'airline'),
+    airline: text_(r.airline, 60, !(opts && opts.airlineOptional), 'airline'),
     location,
     locationOther: location === 'Other' ? text_(r.locationOther, 80, true, 'location') : '',
     firstName: text_(r.firstName, 40, true, 'first name'),
@@ -415,6 +468,7 @@ function publicRide_(r) {
     matchAfter: r.type === 'rider' ? Number(offset_(r.matchAfter, defaultWindow_(r).after)) : null,
     status: r.type === 'shuttle' && SHUTTLE_STATUSES.indexOf(r.status) > 0 ? r.status : '',
     notify: r.type === 'rider' ? r.notify !== '0' : null, // rides posted before the checkbox existed: yes
+    source: r.source || '', // 'whatsapp' for rides the admin imported from the group chat
   };
 }
 
@@ -630,7 +684,12 @@ function contactsOf_(r, from, overlap) {
       href: 'mailto:' + r.email + (msg ? '?subject=' + encodeURIComponent('Carpool to ' + where + '?') +
         '&body=' + encodeURIComponent(msg) : '') });
   }
-  if (r.phone) {
+  if (r.phone && !isUsPhone_(r.phone)) {
+    // International numbers: WhatsApp instead of a text message.
+    const wa = String(r.phone).replace(/\D/g, '');
+    out.push({ label: 'WhatsApp', text: r.phone, button: 'WhatsApp ' + r.firstName,
+      href: 'https://wa.me/' + wa + (msg ? '?text=' + encodeURIComponent(msg) : '') });
+  } else if (r.phone) {
     // Mail apps block sms: links, so the button opens a small page on the site that opens Messages.
     // The number and message sit after "#" so they never reach a server.
     const digits = String(r.phone).replace(/[^0-9+]/g, '');
