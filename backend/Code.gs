@@ -618,15 +618,183 @@ function notifyMatches_(ride) {
     const matches = matchesOf_(me, all);
     if (!matches.length) return;
 
-    const outbox = [];
-    if (wantsEmail_(me, unsub)) outbox.push(matchEmailForPoster_(me, matches));
+    // Riders who already got a match with another rider are on the daily digest: queue, don't email now.
+    const matched = matchedSet_();
+    const onDigest = (r) => !!matched[r.email.toLowerCase()];
+    const outbox = []; // [message, email to mark as matched or '']
+    const queue = [];
+    if (wantsEmail_(me, unsub)) {
+      if (onDigest(me)) matches.forEach((m) => queue.push([me.email, me.id, m.ride.id]));
+      else outbox.push([matchEmailForPoster_(me, matches), matches.some((m) => m.ride.type === 'rider') ? me.email : '']);
+    }
     matches
       .filter((m) => wantsEmail_(m.ride, unsub))
-      .forEach((m) => outbox.push(matchEmailForExisting_(m.ride, me, m.overlap)));
-    outbox.slice(0, MAX_EMAILS_PER_POST).forEach(sendEmail_);
+      .forEach((m) => {
+        if (onDigest(m.ride)) queue.push([m.ride.email, m.ride.id, me.id]);
+        else outbox.push([matchEmailForExisting_(m.ride, me, m.overlap), m.ride.email]); // `me` is a rider
+      });
+    const nowMatched = [];
+    outbox.slice(0, MAX_EMAILS_PER_POST).forEach(([msg, mark]) => {
+      if (sendEmail_(msg) && mark) nowMatched.push(mark);
+    });
+    markMatched_(nowMatched);
+    queueDigest_(queue);
   } catch (err) {
     console.error('notifyMatches_ failed: ' + err); // never block posting a ride
   }
+}
+
+// ---------- Daily digest ----------
+// A rider's first email that includes a match with another rider (shuttles don't count) goes out right
+// away. After that, new matches for that email address are queued and sent together once a day by
+// sendDailyDigest() (a daily trigger it sets up on first use). New-shuttle announcements are unaffected.
+const MATCHED_SHEET = 'Matched'; // emails that have had their first rider match (and so get the digest)
+const DIGEST_SHEET = 'Digest queue'; // email | their ride id | matching ride id | queued at
+const DIGEST_HOUR = 9; // Pacific time
+const MAX_DIGEST_LINES = 15;
+
+function tab_(name, headers) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function matchedSet_() {
+  const sh = tab_(MATCHED_SHEET, ['email', 'firstMatchAt']);
+  const set = {};
+  if (sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues()
+      .forEach((row) => { const e = String(row[0]).trim().toLowerCase(); if (e) set[e] = true; });
+  }
+  return set;
+}
+
+function markMatched_(emails) {
+  if (!emails.length) return;
+  const have = matchedSet_();
+  const at = new Date().toISOString();
+  const rows = [];
+  emails.map((e) => String(e).trim().toLowerCase()).forEach((e) => {
+    if (e && !have[e]) { have[e] = true; rows.push([e, at]); }
+  });
+  if (rows.length) {
+    const sh = tab_(MATCHED_SHEET, ['email', 'firstMatchAt']);
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, 2).setValues(rows);
+  }
+}
+
+/** items: [email, myRideId, otherRideId] */
+function queueDigest_(items) {
+  if (!items.length) return;
+  const at = new Date().toISOString();
+  const sh = tab_(DIGEST_SHEET, ['email', 'rideId', 'matchId', 'queuedAt']);
+  sh.getRange(sh.getLastRow() + 1, 1, items.length, 4)
+    .setValues(items.map((i) => [String(i[0]).trim().toLowerCase(), i[1], i[2], at]));
+  ensureDigestTrigger_();
+}
+
+function ensureDigestTrigger_() {
+  try {
+    if (ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'sendDailyDigest')) return;
+    ScriptApp.newTrigger('sendDailyDigest').timeBased().everyDays(1).atHour(DIGEST_HOUR).inTimezone(TZ).create();
+  } catch (err) {
+    console.error('Could not schedule the daily digest: ' + err + ' (run sendDailyDigest() by hand)');
+  }
+}
+
+/** Queued matches still worth sending, grouped by email: { email: [{ me, match: {ride, overlap} }] }. */
+function digestPlan_(rows) {
+  const all = readRides_();
+  const byId = {};
+  all.forEach((r) => (byId[r.id] = r));
+  const unsub = unsubscribedSet_();
+  const plan = {};
+  const seen = {};
+  rows.forEach(([email, rideId, matchId]) => {
+    const key = email + '|' + rideId + '|' + matchId;
+    if (seen[key]) return;
+    seen[key] = true;
+    const me = byId[rideId];
+    const other = byId[matchId];
+    // Skip anything removed, past, no longer overlapping, sold out, or no longer wanting email.
+    if (!me || !other || !isUpcoming_(me) || !isUpcoming_(other) || !wantsEmail_(me, unsub)) return;
+    if (me.email.toLowerCase() !== email) return;
+    const overlap = overlap_(me, other);
+    if (!overlap) return;
+    (plan[email] = plan[email] || []).push({ me, match: { ride: other, overlap } });
+  });
+  return plan;
+}
+
+function matchEmailDigest_(items) {
+  // Group by the reader's trip, soonest trip first, closest match first.
+  const trips = {};
+  items.forEach((it) => (trips[it.me.id] = trips[it.me.id] || { me: it.me, matches: [] }).matches.push(it.match));
+  const list = Object.keys(trips).map((k) => trips[k]).sort((a, b) => minutes_(a.me) - minutes_(b.me));
+  const lines = [];
+  list.forEach((t) => {
+    t.matches.sort((a, b) => Math.abs(minutes_(a.ride) - minutes_(t.me)) - Math.abs(minutes_(b.ride) - minutes_(t.me)));
+    lines.push({ text: 'Your trip ' + tripPhrase_(t.me) + ' at ' + rideTime_(t.me) + ' on ' + niceDate_(t.me) + ':', contacts: [] });
+    t.matches.forEach((m) => lines.push(m.ride.type === 'shuttle' ? shuttleLine_(m.ride) : {
+      text: m.ride.firstName + ' at ' + rideTime_(m.ride) + ' (works for both: ' + rangeText_(m.overlap) + ')',
+      contacts: contactsOf_(m.ride, t.me, m.overlap),
+    }));
+  });
+  const n = items.length;
+  const me = list[0].me;
+  const shown = lines.slice(0, MAX_DIGEST_LINES);
+  if (lines.length > shown.length) shown.push({ text: 'More matches are on ' + SITE_URL, contacts: [] });
+  return {
+    to: me,
+    subject: n + ' new carpool match' + (n === 1 ? '' : 'es') + ' for your trip' + (list.length === 1 ? '' : 's'),
+    intro: 'Hi ' + me.firstName + '! Here\'s your daily roundup: ' + (n === 1 ? 'a new ride lines up' : n + ' new rides line up') +
+      ' with your times since yesterday.',
+    lines: shown,
+  };
+}
+
+/** Runs daily (trigger): one email per rider listing the matches queued since the last digest. */
+function sendDailyDigest() {
+  const props = PropertiesService.getScriptProperties();
+  const sh = tab_(DIGEST_SHEET, ['email', 'rideId', 'matchId', 'queuedAt']);
+  // Take the queue under the lock so posts happening right now aren't lost.
+  const rows = withLock_(() => {
+    const n = sh.getLastRow() - 1;
+    if (n < 1) return [];
+    const vals = sh.getRange(2, 1, n, 4).getDisplayValues();
+    sh.deleteRows(2, n);
+    return vals;
+  });
+  if (!rows.length) return;
+  if (String(props.getProperty('MATCH_EMAILS') || '').toLowerCase() === 'off') return; // paused: drop, don't send late
+  const plan = digestPlan_(rows.map((r) => [String(r[0]).trim().toLowerCase(), r[1], r[2]]));
+  const leftover = [];
+  let sent = 0;
+  Object.keys(plan).forEach((email) => {
+    if (sendEmail_(matchEmailDigest_(plan[email]))) sent++;
+    else plan[email].forEach((it) => leftover.push([email, it.me.id, it.match.ride.id])); // quota: try tomorrow
+  });
+  if (leftover.length) queueDigest_(leftover);
+  Logger.log('Sent ' + sent + ' digest email(s).' + (leftover.length ? ' ' + leftover.length + ' match(es) kept for tomorrow.' : ''));
+}
+
+/** Sends you (SENDER_EMAIL) the next digest as the first queued rider would get it, with a [TEST] subject. Queue untouched. */
+function sendTestDigestEmail() {
+  const sh = tab_(DIGEST_SHEET, ['email', 'rideId', 'matchId', 'queuedAt']);
+  const n = sh.getLastRow() - 1;
+  const plan = n > 0 ? digestPlan_(sh.getRange(2, 1, n, 3).getDisplayValues().map((r) => [String(r[0]).trim().toLowerCase(), r[1], r[2]])) : {};
+  const emails = Object.keys(plan);
+  if (!emails.length) return Logger.log('Nothing is queued for the digest right now.');
+  const msg = matchEmailDigest_(plan[emails[0]]);
+  msg.subject = '[TEST] ' + msg.subject;
+  msg.to = { email: SENDER_EMAIL, firstName: msg.to.firstName };
+  Logger.log(sendEmail_(msg) ? 'Sent a test digest to ' + SENDER_EMAIL + '. ' + emails.length + ' rider(s) have a digest queued.'
+    : 'Test digest was not sent; see the error above.');
 }
 
 function tripPhrase_(r) {
