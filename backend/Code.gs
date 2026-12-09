@@ -819,6 +819,93 @@ function sendTestDigestEmail() {
     : 'Test digest was not sent; see the error above.');
 }
 
+// ---------- Return-ride reminder (run by hand from the editor) ----------
+// Emails everyone who posted a departure in the past month (or whose departure was in the past month)
+// but hasn't posted a return trip, thanking them and asking them to post their return.
+//   1. previewReturnReminders()   - logs who would get it; sends nothing
+//   2. sendTestReturnReminder()   - sends you (SENDER_EMAIL) the email with a [TEST] subject
+//   3. sendReturnReminders()      - sends it. Safe to re-run (e.g. after the daily cap): nobody gets it twice.
+const REMINDER_SHEET = 'Return reminders'; // email | sentAt
+const REMINDER_DAYS = 30;
+
+function returnReminderPlan_() {
+  const all = readRides_().filter((r) => r.type === 'rider' && r.email);
+  const unsub = unsubscribedSet_();
+  const hasReturn = {};
+  all.filter((r) => r.direction === 'from').forEach((r) => (hasReturn[r.email.toLowerCase()] = true));
+  const since = nowMinutes_() - REMINDER_DAYS * 1440;
+  const sinceIso = new Date(Date.now() - REMINDER_DAYS * 86400000).toISOString();
+  const byEmail = {};
+  all.filter((r) => r.direction === 'to' && (String(r.createdAt) >= sinceIso || minutes_(r) >= since))
+    .forEach((r) => {
+      const e = r.email.toLowerCase();
+      if (hasReturn[e] || unsub[e]) return;
+      if (!byEmail[e] || minutes_(r) > minutes_(byEmail[e])) byEmail[e] = r; // their latest departure
+    });
+  return Object.keys(byEmail).map((e) => byEmail[e]).sort((a, b) => minutes_(a) - minutes_(b));
+}
+
+function remindedSet_() {
+  const sh = tab_(REMINDER_SHEET, ['email', 'sentAt']);
+  const set = {};
+  if (sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues()
+      .forEach((row) => { const e = String(row[0]).trim().toLowerCase(); if (e) set[e] = true; });
+  }
+  return set;
+}
+
+function returnReminderEmail_(r) {
+  return {
+    to: r,
+    subject: 'Thanks for using Cardinal Carpool! Post your return ride',
+    intro: 'Hi ' + r.firstName + '! Thanks for using Cardinal Carpool for your trip ' + tripPhrase_(r) + ' on ' + niceDate_(r) +
+      (minutes_(r) < nowMinutes_() ? '. We hope it made getting to the airport easier.' : '. We hope it makes getting to the airport easier.'),
+    lines: [
+      { text: 'Heading back to Stanford after break? Post your return trip and we\'ll email you when someone ' +
+          'landing around the same time can split a ride back to campus. It takes a minute:',
+        contacts: [{ label: 'Post your return ride', text: SITE_URL, href: SITE_URL, button: 'Post my return ride' }] },
+    ],
+    outro: 'Thanks again, and safe travels!',
+    footer: 'You got this because you posted a ride on Cardinal Carpool.',
+  };
+}
+
+function previewReturnReminders() {
+  const done = remindedSet_();
+  const plan = returnReminderPlan_();
+  const todo = plan.filter((r) => !done[r.email.toLowerCase()]);
+  Logger.log(todo.length + ' riders would get the return reminder (' + (plan.length - todo.length) + ' already sent; Gmail emails left today: ' +
+    MailApp.getRemainingDailyQuota() + '). Nothing was sent.');
+  todo.slice(0, 30).forEach((r) => Logger.log('  ' + r.firstName + ' | departs ' + r.date + ' ' + r.time + ' ' + r.airport));
+}
+
+function sendTestReturnReminder() {
+  const plan = returnReminderPlan_();
+  // Nobody qualifies yet? Send a sample written to a made-up rider so you can still see it.
+  const day = Utilities.formatDate(new Date(Date.now() + 7 * 86400000), TZ, 'yyyy-MM-dd');
+  const r = plan[0] || { firstName: 'Sample', email: SENDER_EMAIL, direction: 'to', airport: 'SFO', date: day, time: '10:00' };
+  const msg = returnReminderEmail_(r);
+  msg.subject = '[TEST] ' + msg.subject;
+  msg.to = { email: SENDER_EMAIL, firstName: r.firstName };
+  Logger.log(sendEmail_(msg) ? 'Sent a test return reminder to ' + SENDER_EMAIL + ' (written as if to ' + r.firstName + '). ' +
+    plan.length + ' riders would get one.' : 'Test email was not sent; see the error above.');
+}
+
+function sendReturnReminders() {
+  const done = remindedSet_();
+  const todo = returnReminderPlan_().filter((r) => !done[r.email.toLowerCase()]);
+  const sh = tab_(REMINDER_SHEET, ['email', 'sentAt']);
+  let sent = 0;
+  for (const r of todo) {
+    if (!sendEmail_(returnReminderEmail_(r))) break; // daily cap or an error: stop, re-run later
+    sh.appendRow([r.email.toLowerCase(), new Date().toISOString()]);
+    sent++;
+  }
+  Logger.log('Sent ' + sent + ' return reminders. ' + (todo.length - sent) + ' left' +
+    (todo.length - sent ? ' (daily cap or an error; run again tomorrow to finish).' : '.'));
+}
+
 function tripPhrase_(r) {
   return r.direction === 'to' ? 'leaving Stanford for ' + r.airport : 'returning from ' + r.airport + ' to Stanford';
 }
@@ -1032,16 +1119,16 @@ function sendEmail_(msg) {
     p(boldTimes(esc(msg.intro))) +
     msg.lines.map((l) => p(boldTimes(esc(l.text)) +
       (l.contacts.length ? '<br>' + l.contacts.map(button).join('') : ''))).join('') +
-    p('Reach out to split the cost. Safe travels!') +
+    p(esc(msg.outro || 'Reach out to split the cost. Safe travels!')) +
     p('Warmly,<br>SSS') +
-    '<p style="margin:0;font-size:16pt;line-height:1.5;opacity:0.75">You got this because you posted a ride on ' +
-    '<a href="' + SITE_URL + '">Cardinal Carpool</a> and asked to hear about matches. ' +
+    '<p style="margin:0;font-size:16pt;line-height:1.5;opacity:0.75">' + (msg.footer ? esc(msg.footer) + ' ' :
+      'You got this because you posted a ride on <a href="' + SITE_URL + '">Cardinal Carpool</a> and asked to hear about matches. ') +
     '<a href="' + esc(unsubUrl) + '">Unsubscribe</a></p>' +
     '</td></tr></table></td></tr></table>';
   const text = ascii_(msg.intro + '\n\n' +
     msg.lines.map((l) => l.text + l.contacts.map((c) => '\n' + c.label + ': ' + c.text).join('')).join('\n\n') +
-    '\n\nReach out to split the cost. Safe travels!\n\nWarmly,\nSSS\n\n' +
-    'You got this because you posted a ride on Cardinal Carpool (' + SITE_URL + ') and asked to hear about matches.\n' +
+    '\n\n' + (msg.outro || 'Reach out to split the cost. Safe travels!') + '\n\nWarmly,\nSSS\n\n' +
+    (msg.footer || 'You got this because you posted a ride on Cardinal Carpool (' + SITE_URL + ') and asked to hear about matches.') + '\n' +
     'Unsubscribe: ' + unsubUrl);
 
   try {
