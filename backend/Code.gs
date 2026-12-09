@@ -620,7 +620,8 @@ function notifyMatches_(ride) {
 
     // Riders who already got a match with another rider are on the daily digest: queue, don't email now.
     const matched = matchedSet_();
-    const onDigest = (r) => !!matched[r.email.toLowerCase()];
+    // ...unless the next digest wouldn't reach them at least DIGEST_LEAD_MINUTES before their trip.
+    const onDigest = (r) => !!matched[r.email.toLowerCase()] && !tooLateForDigest_(r);
     const outbox = []; // [message, email to mark as matched or '']
     const queue = [];
     // A shuttle alone doesn't trigger an email at posting (new shuttles are announced separately, right away);
@@ -634,7 +635,11 @@ function notifyMatches_(ride) {
       .filter((m) => m.ride.type === 'rider' && wantsEmail_(m.ride, unsub))
       .forEach((m) => {
         if (onDigest(m.ride)) queue.push([m.ride.email, m.ride.id, me.id]);
-        else outbox.push([matchEmailForExisting_(m.ride, me, m.overlap, shuttlesFor(m.ride)), m.ride.email]); // `me` is a rider
+        else {
+          // First carpool match: also list shuttles that fit. A last-minute match for someone on the digest: just the match.
+          const first = !matched[m.ride.email.toLowerCase()];
+          outbox.push([matchEmailForExisting_(m.ride, me, m.overlap, first ? shuttlesFor(m.ride) : []), m.ride.email]);
+        }
       });
     const nowMatched = [];
     outbox.slice(0, MAX_EMAILS_PER_POST).forEach(([msg, mark]) => {
@@ -651,11 +656,24 @@ function notifyMatches_(ride) {
 // Posting a ride that only lines up with a shuttle sends nothing. A rider's first email comes with their
 // first match with another rider (and lists any shuttles that fit too). After that, new matches for that
 // email address are queued and sent together once a day by sendDailyDigest() (a daily trigger it sets up
-// on first use). New-shuttle announcements (announceNewShuttles) still go out right away to everyone.
+// on first use), except matches for trips the next digest wouldn't reach at least 6 hours ahead of,
+// which are emailed right away. New-shuttle announcements (announceNewShuttles) still go out right away to everyone.
 const MATCHED_SHEET = 'Matched'; // emails that have had their first rider match (and so get the digest)
 const DIGEST_SHEET = 'Digest queue'; // email | their ride id | matching ride id | queued at
 const DIGEST_HOUR = 9; // Pacific time
 const MAX_DIGEST_LINES = 15;
+const DIGEST_LEAD_MINUTES = 6 * 60; // a match is emailed right away if the next digest is later than 6 hours before the trip
+
+/** Pacific wall-clock minutes of the next digest run (today at DIGEST_HOUR, or tomorrow if that's passed). */
+function nextDigestMinutes_() {
+  const now = nowMinutes_(); // wall-clock minutes, so whole days are multiples of 1440
+  const at = now - (now % 1440) + DIGEST_HOUR * 60;
+  return at > now ? at : at + 1440;
+}
+
+function tooLateForDigest_(ride) {
+  return nextDigestMinutes_() > minutes_(ride) - DIGEST_LEAD_MINUTES;
+}
 
 function tab_(name, headers) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
