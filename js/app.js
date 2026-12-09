@@ -658,9 +658,16 @@
     if (!/^#return(&|$)/.test(location.hash)) return;
     const q = new URLSearchParams(location.hash.slice('#return'.length + 1));
     history.replaceState(null, '', location.pathname + location.search);
-    if (q.get('name')) form.firstName.value = q.get('name').slice(0, 40);
-    if (q.get('email')) form.email.value = q.get('email').slice(0, 120);
-    if (q.get('phone')) form.phone.value = q.get('phone').slice(0, 30);
+    // The email's details replace whatever this device had saved (even a blank phone), and become the saved profile.
+    const fromLink = {
+      firstName: (q.get('name') || '').slice(0, 40),
+      email: (q.get('email') || '').slice(0, 120),
+      phone: (q.get('phone') || '').slice(0, 30),
+    };
+    form.firstName.value = fromLink.firstName;
+    form.email.value = fromLink.email;
+    form.phone.value = fromLink.phone;
+    saveProfile(fromLink);
     DIRS.forEach((d) => { dirBox(d).checked = d === 'from'; });
     const airport = form.querySelector(`input[name="from_airport"][value="${CSS.escape(q.get('airport') || '')}"]`);
     if (airport) airport.checked = true;
