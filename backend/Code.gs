@@ -618,17 +618,18 @@ function notifyMatches_(ride) {
     const matches = matchesOf_(me, all);
     if (!matches.length) return;
 
-    // Riders who already got a match with another rider are on the daily digest: queue, don't email now.
+    // Each ride's first match with another rider is emailed right away; later matches for that same ride go
+    // on the daily digest. (A rider's departure and return are separate rides, so each gets its own first email.)
     const matched = matchedSet_();
     // ...unless the next digest wouldn't reach them at least DIGEST_LEAD_MINUTES before their trip.
-    const onDigest = (r) => !!matched[r.email.toLowerCase()] && !tooLateForDigest_(r);
-    const outbox = []; // [message, email to mark as matched or '']
+    const onDigest = (r) => !!matched[r.id.toLowerCase()] && !tooLateForDigest_(r);
+    const outbox = []; // [message, ride id to mark as matched or '']
     const queue = [];
     // A shuttle alone doesn't trigger an email at posting (new shuttles are announced separately, right away);
     // it's included in the rider's first carpool-match email instead.
     if (wantsEmail_(me, unsub)) {
       if (onDigest(me)) matches.forEach((m) => queue.push([me.email, me.id, m.ride.id]));
-      else if (matches.some((m) => m.ride.type === 'rider')) outbox.push([matchEmailForPoster_(me, matches), me.email]);
+      else if (matches.some((m) => m.ride.type === 'rider')) outbox.push([matchEmailForPoster_(me, matches), me.id]);
     }
     const shuttlesFor = (r) => matchesOf_(r, all).filter((m) => m.ride.type === 'shuttle').map((m) => m.ride);
     matches
@@ -636,9 +637,9 @@ function notifyMatches_(ride) {
       .forEach((m) => {
         if (onDigest(m.ride)) queue.push([m.ride.email, m.ride.id, me.id]);
         else {
-          // First carpool match: also list shuttles that fit. A last-minute match for someone on the digest: just the match.
-          const first = !matched[m.ride.email.toLowerCase()];
-          outbox.push([matchEmailForExisting_(m.ride, me, m.overlap, first ? shuttlesFor(m.ride) : []), m.ride.email]);
+          // This ride's first carpool match: also list shuttles that fit. A last-minute match for a ride on the digest: just the match.
+          const first = !matched[m.ride.id.toLowerCase()];
+          outbox.push([matchEmailForExisting_(m.ride, me, m.overlap, first ? shuttlesFor(m.ride) : []), m.ride.id]);
         }
       });
     const nowMatched = [];
@@ -653,12 +654,12 @@ function notifyMatches_(ride) {
 }
 
 // ---------- Daily digest ----------
-// Posting a ride that only lines up with a shuttle sends nothing. A rider's first email comes with their
-// first match with another rider (and lists any shuttles that fit too). After that, new matches for that
-// email address are queued and sent together once a day by sendDailyDigest() (a daily trigger it sets up
+// Posting a ride that only lines up with a shuttle sends nothing. Each ride's first email comes with its
+// first match with another rider (and lists any shuttles that fit too). After that, new matches for that ride
+// are queued and sent together once a day by sendDailyDigest() (a daily trigger it sets up
 // on first use), except matches for trips the next digest wouldn't reach at least 6 hours ahead of,
 // which are emailed right away. New-shuttle announcements (announceNewShuttles) still go out right away to everyone.
-const MATCHED_SHEET = 'Matched'; // emails that have had their first rider match (and so get the digest)
+const MATCHED_SHEET = 'Matched rides'; // ride ids that have had their first rider match (later matches go on the digest)
 const DIGEST_SHEET = 'Digest queue'; // email | their ride id | matching ride id | queued at
 const DIGEST_HOUR = 9; // Pacific time
 const MAX_DIGEST_LINES = 15;
@@ -687,7 +688,7 @@ function tab_(name, headers) {
 }
 
 function matchedSet_() {
-  const sh = tab_(MATCHED_SHEET, ['email', 'firstMatchAt']);
+  const sh = tab_(MATCHED_SHEET, ['rideId', 'firstMatchAt']);
   const set = {};
   if (sh.getLastRow() > 1) {
     sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues()
@@ -696,16 +697,16 @@ function matchedSet_() {
   return set;
 }
 
-function markMatched_(emails) {
-  if (!emails.length) return;
+function markMatched_(rideIds) {
+  if (!rideIds.length) return;
   const have = matchedSet_();
   const at = new Date().toISOString();
   const rows = [];
-  emails.map((e) => String(e).trim().toLowerCase()).forEach((e) => {
+  rideIds.map((e) => String(e).trim().toLowerCase()).forEach((e) => {
     if (e && !have[e]) { have[e] = true; rows.push([e, at]); }
   });
   if (rows.length) {
-    const sh = tab_(MATCHED_SHEET, ['email', 'firstMatchAt']);
+    const sh = tab_(MATCHED_SHEET, ['rideId', 'firstMatchAt']);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, 2).setValues(rows);
   }
 }
