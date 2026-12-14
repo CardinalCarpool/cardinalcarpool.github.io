@@ -828,6 +828,7 @@ function sendTestDigestEmail() {
 //   3. sendReturnReminders()      - sends it. Safe to re-run (e.g. after the daily cap): nobody gets it twice.
 const REMINDER_SHEET = 'Return reminders'; // email | sentAt
 const REMINDER_DAYS = 30;
+const SHARE_PAGE = SITE_URL + 'share.html'; // copy-ready messages for dorm chats and mailing lists
 
 function returnReminderPlan_() {
   const all = readRides_().filter((r) => r.type === 'rider' && r.email);
@@ -875,6 +876,9 @@ function returnReminderEmail_(r) {
       { text: 'Heading back to Stanford after break? Post your return trip and we\'ll email you when someone ' +
           'landing around the same time can split a ride back to campus. It takes a minute:',
         contacts: [{ label: 'Post your return ride', text: link, href: link, button: 'Post my return ride' }] },
+      { text: 'One favor: the more people post, the more rides match. Drop the link in your dorm group chats and ' +
+          'send it to your club and dorm mailing lists, so we can all get home. We wrote a message you can copy and paste:',
+        contacts: [{ label: 'Share Cardinal Carpool', text: SHARE_PAGE, href: SHARE_PAGE, button: 'Get a message to share' }] },
     ],
     outro: 'Thanks again, and safe travels!',
     footer: 'You got this because you posted a ride on Cardinal Carpool.',

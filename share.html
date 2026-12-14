@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Share Cardinal Carpool</title>
+  <meta name="description" content="Copy a ready-made message to share Cardinal Carpool in dorm chats and mailing lists.">
+  <meta name="theme-color" content="#8c1515">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%238c1515'/><text x='50' y='68' font-size='56' text-anchor='middle'>🚗</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css?v=202612131800">
+  <script src="js/season.js?v=202612131800"></script>
+  <style>
+    .share-page { max-width: 560px; margin: 0 auto; }
+    .share-page h2 { margin: 0 0 6px; }
+    .share-page .lead { color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
+    .share-block { border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin: 0 0 14px; background: var(--surface-2); }
+    .share-block h3 { margin: 0 0 4px; font-size: 1.05rem; }
+    .share-block .count { margin: 0 0 10px; }
+    .share-block textarea { width: 100%; font: inherit; font-size: 0.95rem; line-height: 1.45; resize: vertical; }
+    .share-block .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .share-block .row .btn { flex: 1 1 160px; }
+    .share-label { font-size: 0.82rem; font-weight: 600; color: var(--muted); margin: 10px 0 4px; display: block; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-row">
+        <a class="brand" href="./">
+          <span class="logo" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h-2v-5l2-5h12l3 5h1v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5M5 12h15"/></svg>
+          </span>
+          <div><h1>Cardinal Carpool</h1></div>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="card share-page">
+      <h2>Help everyone get home 🏠</h2>
+      <p class="lead">The more people post, the more rides match. Drop the link in your dorm group chats and send it to your club and dorm mailing lists. Here's a message you can copy.</p>
+
+      <div class="share-block">
+        <h3>💬 For group chats</h3>
+        <p class="count">Dorm GroupMe, WhatsApp, iMessage, Slack, Discord…</p>
+        <textarea id="chatMsg" rows="5" readonly aria-label="Message for group chats"></textarea>
+        <div class="row">
+          <button class="btn btn-primary" type="button" data-copy="chatMsg">Copy message</button>
+          <button class="btn btn-ghost" type="button" id="nativeShare" hidden>Share…</button>
+        </div>
+      </div>
+
+      <div class="share-block">
+        <h3>✉️ For mailing lists</h3>
+        <p class="count">Dorm lists, club lists, team and department lists.</p>
+        <span class="share-label">Subject</span>
+        <textarea id="mailSubject" rows="1" readonly aria-label="Email subject"></textarea>
+        <span class="share-label">Message</span>
+        <textarea id="mailBody" rows="9" readonly aria-label="Email message"></textarea>
+        <div class="row">
+          <button class="btn btn-primary" type="button" data-copy="mailBody">Copy message</button>
+          <button class="btn btn-ghost" type="button" data-copy="mailSubject">Copy subject</button>
+          <a class="btn btn-ghost" id="mailto" href="#">Open in email</a>
+        </div>
+      </div>
+
+      <div class="share-block">
+        <h3>🔗 Just the link</h3>
+        <div class="share-link" style="margin-top:8px">
+          <input type="text" id="link" readonly aria-label="Website link">
+          <button class="btn btn-ghost" type="button" data-copy="link">Copy</button>
+        </div>
+      </div>
+
+      <p style="margin:18px 0 0;text-align:center"><a href="./">Back to Cardinal Carpool</a></p>
+    </section>
+  </main>
+
+  <div class="toast-wrap" id="toasts" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+      const url = location.href.split('#')[0].split('?')[0].replace(/share\.html$/, '');
+      const chat = 'Heading home for break, or flying back to campus? Post your flight on Cardinal Carpool and get matched ' +
+        'with Stanford students on the same trip to split an Uber or Lyft to/from SFO, SJC or OAK. ' +
+        'It takes a minute, and the more people post, the more rides match, so we can all get home! ' + url;
+      const subject = 'Split a ride to the airport this break';
+      const body = 'Hi all,\n\n' +
+        'If you\'re flying out for break (or back to campus after), check out Cardinal Carpool: ' + url + '\n\n' +
+        'Post your flight time and it matches you with other Stanford students going to or from the same airport ' +
+        '(SFO, SJC or OAK) around the same time, so you can split an Uber or Lyft. It also lists the $5 SSS airport shuttles. ' +
+        'It takes about a minute, and you get an email when someone matches your trip.\n\n' +
+        'The more people post, the more rides match, so we can all get home. Please share it with your friends!\n\n' +
+        'Safe travels!';
+      $('chatMsg').value = chat;
+      $('mailSubject').value = subject;
+      $('mailBody').value = body;
+      $('link').value = url;
+      // Grow each message box to fit its text (no inner scrolling), including after rotating a phone.
+      const fit = () => document.querySelectorAll('textarea').forEach((t) => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; });
+      fit();
+      window.addEventListener('resize', fit);
+      $('mailto').href ='mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+
+      const toast = (msg) => {
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = msg;
+        $('toasts').appendChild(el);
+        setTimeout(() => el.remove(), 2200);
+      };
+      document.querySelectorAll('[data-copy]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const field = $(btn.dataset.copy);
+          try {
+            await navigator.clipboard.writeText(field.value);
+            toast('Copied!');
+          } catch (e) {
+            field.select(); // older browsers: leave it selected so they can copy by hand
+            toast('Selected. Press Copy on your keyboard.');
+          }
+        });
+      });
+      if (navigator.share) {
+        $('nativeShare').hidden = false;
+        $('nativeShare').addEventListener('click', () => {
+          navigator.share({ title: 'Cardinal Carpool', text: chat.replace(' ' + url, ''), url }).catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
