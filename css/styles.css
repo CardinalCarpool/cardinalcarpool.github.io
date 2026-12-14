@@ -460,11 +460,3 @@ tr.past td { opacity: 0.5; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
-
-/* Stanford sign-in card (shown in place of the ride list when signing in is required) */
-.auth-gate { text-align: center; padding: 28px 16px 20px; margin: 4px 0 16px; border: 1px dashed var(--border); border-radius: 14px; background: var(--surface-2); }
-.auth-gate h3 { margin: 6px 0 6px; font-size: 1.15rem; }
-.auth-gate p { margin: 0 auto 16px; max-width: 420px; color: var(--muted); font-size: 0.95rem; line-height: 1.45; }
-.auth-gate-icon { font-size: 2rem; }
-.gsi-btn { display: flex; justify-content: center; min-height: 44px; }
-.auth-gate .form-error { margin: 10px auto 0; }
