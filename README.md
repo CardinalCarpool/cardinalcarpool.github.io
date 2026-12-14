@@ -53,6 +53,21 @@ While `js/config.js` has no `API_URL`, the site runs in **demo mode**: rides are
 
 After editing `Code.gs`, use **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. This keeps the same `/exec` URL.
 
+## Stanford sign-in (optional)
+
+With the admin switch **Stanford sign-in to see rides** on, seeing the ride list and contact details needs a
+Stanford Google sign-in. Anyone can still post, edit and remove their own rides, and match emails go out as
+usual. Signing in also lets people edit any ride posted with their @stanford.edu email, from any device.
+
+1. [Google Cloud Console](https://console.cloud.google.com/apis/credentials) > Create credentials >
+   OAuth client ID > Web application. Under **Authorized JavaScript origins** add
+   `https://cardinalcarpool.github.io` (and `http://localhost:8765` for local testing). Copy the Client ID.
+   (If asked, set up the consent screen first: External, app name "Cardinal Carpool".)
+2. Apps Script > Project Settings > Script properties > add `GOOGLE_CLIENT_ID` = that Client ID.
+3. Make sure `appsscript.json` includes the `script.external_request` scope (it's in `backend/appsscript.json`),
+   save, run any function once to approve the new permission, then redeploy (New version).
+4. Admin > Site settings > turn on **Stanford sign-in to see rides**.
+
 ## Notes and limits
 
 - **Keep the Google Sheet private:** under Share, set General access to Restricted. The script runs as you, so the site works without anyone else having access.

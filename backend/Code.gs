@@ -50,6 +50,10 @@ function doPost(e) {
 
 function handle_(req) {
   try {
+    if ((req.action === 'list' || req.action === 'contact') && authRequired_() && !sessionEmail_(req.session)) {
+      // Seeing rides needs Stanford sign-in; posting your own doesn't.
+      return json_({ ok: false, auth: true, clientId: clientId_(), error: 'Sign in with your Stanford account to see rides.' });
+    }
     if (req.action === 'list') {
       // Pre-serialized (and usually cached) so big lists don't get parsed and re-stringified.
       return ContentService.createTextOutput('{"ok":true,"season":' + JSON.stringify(season_()) + ',"rides":' + listJson_() + '}')
@@ -78,13 +82,27 @@ function route_(req) {
       return withLock_(() => removeOwnRide_(req.id, req.editKey));
     case 'contact':
       return { contact: contactOf_(req.id) };
+    case 'login':
+      return login_(req.credential);
+    case 'mine': {
+      // A signed-in Stanford account owns every ride posted with that same email, on any device.
+      const email = sessionEmail_(req.session);
+      if (!email) throw new Error('Please sign in again.');
+      return { rides: withLock_(() => ridesOwnedBy_(email)) };
+    }
+    case 'authConfig':
+      return { auth: authRequired_(), clientId: clientId_() };
 
     case 'adminLogin':
       requireAdmin_(req.password);
       return {};
     case 'adminList':
       requireAdmin_(req.password);
-      return { rides: readRides_().map(publicRide_), unsubscribed: unsubscribedList_(), season: season_() };
+      return { rides: readRides_().map(publicRide_), unsubscribed: unsubscribedList_(), season: season_(),
+        auth: { on: authRequired_(), clientIdSet: !!clientId_() } };
+    case 'adminSetAuth':
+      requireAdmin_(req.password);
+      return { auth: { on: setAuthRequired_(!!req.on), clientIdSet: !!clientId_() } };
     case 'adminSetSeason':
       requireAdmin_(req.password);
       return { season: setSeason_(req.season) };
@@ -112,6 +130,93 @@ function route_(req) {
     default:
       throw new Error('Unknown action.');
   }
+}
+
+// ---------- Stanford sign-in ----------
+// When the script property AUTH_REQUIRED is "on" (admin switch), seeing the ride list and contact details
+// needs a Stanford Google sign-in. Anyone can still post, edit and remove their own ride, and match emails
+// go out as usual. Set the script property GOOGLE_CLIENT_ID to the OAuth web client ID first.
+// Signing in trades Google's ID token for our own signed session (SESSION_DAYS long), kept in the browser.
+const SESSION_DAYS = 30;
+const AUTH_DOMAIN = 'stanford.edu';
+
+function clientId_() {
+  return String(PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_ID') || '').trim();
+}
+
+function authRequired_() {
+  return String(PropertiesService.getScriptProperties().getProperty('AUTH_REQUIRED') || '').toLowerCase() === 'on' && !!clientId_();
+}
+
+function setAuthRequired_(on) {
+  if (on && !clientId_()) throw new Error('Add the GOOGLE_CLIENT_ID script property first (see the setup steps).');
+  PropertiesService.getScriptProperties().setProperty('AUTH_REQUIRED', on ? 'on' : 'off');
+  return authRequired_();
+}
+
+function sessionSecret_() {
+  const props = PropertiesService.getScriptProperties();
+  let s = props.getProperty('SESSION_SECRET');
+  if (!s) {
+    s = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('SESSION_SECRET', s);
+  }
+  return s;
+}
+
+function sessionSig_(payload) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, sessionSecret_())).replace(/=+$/, '');
+}
+
+/** The signed-in email for a session token, or '' if it's missing, forged or expired. */
+function sessionEmail_(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2) return '';
+  let payload;
+  try {
+    payload = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString();
+  } catch (err) {
+    return '';
+  }
+  if (sessionSig_(payload) !== parts[1]) return '';
+  const [email, exp] = payload.split('|');
+  return Number(exp) > Date.now() / 1000 ? email : '';
+}
+
+/** Upcoming rides posted with `email`, with their edit keys (made now for imported rides that had none). */
+function ridesOwnedBy_(email) {
+  return readRides_()
+    .filter((r) => r.type === 'rider' && isUpcoming_(r) && String(r.email || '').toLowerCase() === email)
+    .map((r) => {
+      if (!r.editKey) {
+        r.editKey = Utilities.getUuid();
+        writeRow_(r._row, r);
+      }
+      return { ride: publicRide_(r), editKey: r.editKey };
+    });
+}
+
+/** Checks a Google ID token with Google, and returns our session if it's a verified Stanford account. */
+function login_(credential) {
+  const clientId = clientId_();
+  if (!clientId) throw new Error('Sign-in isn\'t set up yet.');
+  if (!credential || String(credential).length > 4096) throw new Error('Sign-in failed. Please try again.');
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential),
+    { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Sign-in failed. Please try again.');
+  const info = JSON.parse(res.getContentText());
+  const email = String(info.email || '').toLowerCase();
+  const verified = info.email_verified === true || info.email_verified === 'true';
+  if (info.aud !== clientId || !verified || Number(info.exp) < Date.now() / 1000) throw new Error('Sign-in failed. Please try again.');
+  if (!email.endsWith('@' + AUTH_DOMAIN)) {
+    throw new Error('Please sign in with your @' + AUTH_DOMAIN + ' account. You can still post your own ride without signing in.');
+  }
+  const exp = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
+  const payload = email + '|' + exp;
+  return {
+    session: Utilities.base64EncodeWebSafe(payload).replace(/=+$/, '') + '.' + sessionSig_(payload),
+    email, name: String(info.given_name || ''), expires: exp,
+  };
 }
 
 // Every write goes through here, so this is also where the cached ride list is cleared.

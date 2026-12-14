@@ -96,6 +96,7 @@
     unsubscribed = new Set((res.unsubscribed || []).map((e) => e.toLowerCase()));
     if (res.season && window.Season) window.Season.set(res.season);
     $('#seasonToggle').checked = (window.Season ? window.Season.get() : 'holiday') === 'holiday';
+    syncAuth(res.auth);
     render();
   }
 
@@ -113,6 +114,26 @@
       toast(ex.message, true);
     } finally {
       box.disabled = false;
+    }
+  });
+
+  function syncAuth(auth) {
+    const a = auth || { on: false, clientIdSet: false };
+    $('#authToggle').checked = !!a.on;
+    $('#authToggle').disabled = !a.clientIdSet && !a.on;
+    $('#authNote').hidden = !!a.clientIdSet;
+  }
+  $('#authToggle').addEventListener('change', async (e) => {
+    const box = e.target;
+    box.disabled = true;
+    try {
+      const res = await admin('adminSetAuth', { on: box.checked });
+      syncAuth(res.auth);
+      toast(res.auth.on ? 'Seeing rides now needs a Stanford sign-in.' : 'Rides are visible to everyone again.');
+    } catch (ex) {
+      box.checked = !box.checked;
+      box.disabled = false;
+      toast(ex.message, true);
     }
   });
 

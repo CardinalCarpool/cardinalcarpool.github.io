@@ -2,7 +2,7 @@
 (function () {
   const {
     AIRLINES, DEMO, esc, minutesOf, fmtTime, fmtMinutes, isoToMDY, mdyToIso,
-    fmtDateLong, nowMinutes, todayIso, isMutualMatch, overlapOf, fmtOverlap, windowOf, placeOf, myRides, call,
+    fmtDateLong, nowMinutes, todayIso, isMutualMatch, overlapOf, fmtOverlap, windowOf, placeOf, myRides, call, session,
   } = window.CC;
   const { toast, initDateField, fillLocations } = window.UI;
 
@@ -418,6 +418,7 @@
     renderMatches(mineList);
     $('#count').textContent = `${list.length} ride${list.length === 1 ? '' : 's'} found`;
 
+    if (!list.length && gated) { listEl.innerHTML = ''; return; } // the sign-in card says it all
     if (!list.length) {
       listEl.innerHTML = `<div class="empty">
         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h-2v-5l2-5h12l3 5h1v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5"/></svg>
@@ -479,6 +480,7 @@
       contacts.set(id, res.contact || {});
       render();
     } catch (ex) {
+      if (ex.auth) { load(); return; } // signed out meanwhile: show the sign-in card
       toast(ex.message, true);
       btn.disabled = false;
       btn.innerHTML = `${ICON.user}Contact`;
@@ -583,6 +585,7 @@
   const CACHE_MAX_AGE = 7 * 24 * 3600 * 1000;
   function readCache() {
     if (DEMO) return null;
+    if (isGated() && !session.get()) return null; // signed out of a sign-in-only site: don't show old rides
     try {
       const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
       return c && Date.now() - c.at < CACHE_MAX_AGE && Array.isArray(c.rides) ? c.rides : null;
@@ -592,6 +595,99 @@
     if (DEMO) return;
     try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), rides: list })); } catch (e) { /* full or blocked */ }
   }
+
+  // ---------- Stanford sign-in ----------
+  // When the admin turns it on, the ride list and contact details need a Stanford Google sign-in.
+  // Anyone can still post (and edit or remove their own rides); signed-out visitors see just their own rides.
+  const GATED_KEY = 'cc_gated';
+  let gated = false;
+  const isGated = () => { try { return localStorage.getItem(GATED_KEY) === '1'; } catch (e) { return false; } };
+  function setGated(on) {
+    gated = on;
+    try { on ? localStorage.setItem(GATED_KEY, '1') : localStorage.removeItem(GATED_KEY); } catch (e) { /* storage unavailable */ }
+    $('#authGate').hidden = !on;
+    syncSignOut();
+  }
+  function syncSignOut() {
+    const s = session.get();
+    $('#signOut').hidden = !s;
+    if (s) $('#signOut').title = `Signed in as ${s.email}`;
+  }
+
+  let gsiReady = null;
+  function loadGsi() {
+    gsiReady = gsiReady || new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = 'https://accounts.google.com/gsi/client';
+      tag.async = true;
+      tag.onload = resolve;
+      tag.onerror = () => { gsiReady = null; reject(new Error('Couldn\'t load Google sign-in. Check your connection and try again.')); };
+      document.head.appendChild(tag);
+    });
+    return gsiReady;
+  }
+
+  let gateClientId = '';
+  async function showGate(clientId) {
+    try { localStorage.removeItem(CACHE_KEY); } catch (e) { /* storage unavailable */ }
+    const wasGated = gated;
+    setGated(true);
+    showingCached = false;
+    // Just your own upcoming rides (saved in this browser), so you can still edit or remove them.
+    const cutoff = nowMinutes() - 60;
+    rides = Object.values(myRides.all()).map((m) => m.ride).filter((r) => r && r.date && r.time && minutesOf(r) >= cutoff);
+    render();
+    $('#count').textContent = 'Sign in to see everyone\'s rides';
+    if (wasGated && clientId === gateClientId) return; // already showing the button
+    gateClientId = clientId;
+    const err = $('#authError');
+    err.textContent = '';
+    if (!clientId) { err.textContent = 'Sign-in isn\'t available right now.'; return; }
+    try {
+      await loadGsi();
+      google.accounts.id.initialize({ client_id: clientId, callback: onCredential, hd: 'stanford.edu', ux_mode: 'popup' });
+      const btn = $('#gsiBtn');
+      btn.innerHTML = '';
+      google.accounts.id.renderButton(btn, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', width: 260 });
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+  }
+
+  async function onCredential(resp) {
+    const err = $('#authError');
+    err.textContent = 'Signing you in…';
+    try {
+      const res = await call({ action: 'login', credential: resp.credential });
+      session.set({ token: res.session, email: res.email, name: res.name, expires: res.expires });
+      err.textContent = '';
+      if (!form.email.value.trim()) { form.email.value = res.email; syncNotify(); }
+      if (!form.firstName.value.trim() && res.name) form.firstName.value = res.name;
+      gateClientId = '';
+      toast(`Signed in as ${res.email}`);
+      await load();
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+  }
+
+  $('#signOut').addEventListener('click', () => {
+    // Forget rides tied to this Stanford email too, so a shared computer can't edit them after sign-out.
+    const s = session.get();
+    const email = s && String(s.email || '').toLowerCase();
+    if (email) {
+      Object.entries(myRides.all()).forEach(([id, m]) => {
+        if (m && m.ride && String(m.ride.email || '').toLowerCase() === email) myRides.remove(id);
+      });
+    }
+    session.clear();
+    if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+    contacts.clear();
+    rides = [];
+    toast('Signed out.');
+    load();
+  });
+  syncSignOut();
 
   let showingCached = false;
   async function load() {
@@ -605,7 +701,14 @@
       }
     }
     try {
-      const res = await call({ action: 'list' });
+      // Signed in: also fetch the rides posted with your Stanford email, so you can edit them on any device.
+      const signedIn = !DEMO && session.get();
+      const [res, mine] = await Promise.all([
+        call({ action: 'list' }),
+        signedIn ? call({ action: 'mine' }).catch(() => null) : null,
+      ]);
+      if (mine && mine.rides) mine.rides.forEach((m) => myRides.save(m.ride.id, m.editKey, m.ride));
+      setGated(false);
       rides = res.rides || [];
       if (res.season && window.Season) window.Season.set(res.season);
       showingCached = false;
@@ -615,6 +718,7 @@
       Object.keys(myRides.all()).forEach((id) => { if (!ids.has(id)) myRides.remove(id); });
       render();
     } catch (ex) {
+      if (ex.auth) return showGate(ex.clientId);
       if (showingCached) {
         $('#count').textContent = $('#count').textContent.replace(' · updating…', ' · offline copy');
         toast(`Couldn't refresh rides: ${ex.message}`, true);

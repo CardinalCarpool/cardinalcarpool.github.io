@@ -121,17 +121,39 @@
     get(id) { return this.all()[id] || null; },
   };
 
+  // ---------- Stanford sign-in session (kept in this browser) ----------
+  const SESSION_KEY = 'cc_session';
+  const session = {
+    get() {
+      try {
+        const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+        return s && s.token && s.expires > Date.now() / 1000 ? s : null;
+      } catch (e) { return null; }
+    },
+    set(s) { try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) { /* storage unavailable */ } },
+    clear() { try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* storage unavailable */ } },
+  };
+
   // ---------- remote backend ----------
   async function remote(payload) {
+    const s = session.get();
     const res = await fetch(API_URL, {
       method: 'POST',
       // text/plain keeps this a "simple" request so Apps Script doesn't need CORS preflight.
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(s ? Object.assign({ session: s.token }, payload) : payload),
     });
     if (!res.ok) throw new Error(`Server error (${res.status}). Please try again.`);
     const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'Something went wrong.');
+    if (!data.ok) {
+      const err = new Error(data.error || 'Something went wrong.');
+      if (data.auth) { // seeing rides needs Stanford sign-in (and any saved session is no good)
+        err.auth = true;
+        err.clientId = data.clientId || '';
+        session.clear();
+      }
+      throw err;
+    }
     return data;
   }
 
@@ -277,6 +299,6 @@
   window.CC = {
     AIRPORTS, LOCATIONS, AIRLINES, MATCH_OFFSETS, DEFAULT_MATCH_WINDOW, CONTACT_EMAIL, DEMO,
     esc, pad, minutesOf, fmtTime, fmtMinutes, isoToMDY, mdyToIso, fmtDateLong, nowMinutes, todayIso,
-    isMatch, isMutualMatch, overlapOf, fmtOverlap, windowOf, placeOf, myRides, call,
+    isMatch, isMutualMatch, overlapOf, fmtOverlap, windowOf, placeOf, myRides, call, session,
   };
 })();
